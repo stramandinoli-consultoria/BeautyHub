@@ -1,25 +1,31 @@
 import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
-const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-const MAX = 5 * 1024 * 1024;
+const IMAGES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const DOCS = new Set([...IMAGES, "application/pdf"]);
+const MAX = 10 * 1024 * 1024;
 
 /**
- * Salva imagens enviadas em public/uploads (armazenamento local).
- * Para produção em nuvem, troque por S3 ou similar, como no painel "Armazenamento" do site atual.
+ * Salva um arquivo no mesmo padrão de caminho do sistema original (uploads/<pasta>/<AAAAMM>/<arquivo>),
+ * em public/ (armazenamento "local"). Para S3/R2, troque aqui, como no painel "Armazenamento".
  */
-export async function saveImages(files: File[], folder: string) {
-  const urls: string[] = [];
-  const dir = path.join(process.cwd(), "public", "uploads", folder);
+export async function saveUpload(f: File, folder: string, opts: { imagesOnly?: boolean; prefix?: string } = {}) {
+  const allowed = opts.imagesOnly ? IMAGES : DOCS;
+  if (!f || !f.size || f.size > MAX || !allowed.has(f.type)) throw new Error("Arquivo inválido (tipo ou tamanho).");
+  const ym = new Date().toISOString().slice(0, 7).replace("-", "");
+  const ext = f.type === "application/pdf" ? "pdf" : f.type.split("/")[1].replace("jpeg", "jpg");
+  const name = `${opts.prefix ?? "file"}_${randomBytes(8).toString("hex")}.${ext}`;
+  const rel = path.posix.join("uploads", folder, ym, name);
+  const dir = path.join(process.cwd(), "public", "uploads", folder, ym);
   await mkdir(dir, { recursive: true });
-  for (const f of files) {
-    if (!f || typeof f === "string" || !f.size || !ALLOWED.has(f.type) || f.size > MAX) continue;
-    const ext = f.type.split("/")[1].replace("jpeg", "jpg");
-    const name = `${randomUUID()}.${ext}`;
-    await writeFile(path.join(dir, name), Buffer.from(await f.arrayBuffer()));
-    urls.push(`/uploads/${folder}/${name}`);
-  }
-  return urls;
+  await writeFile(path.join(dir, name), Buffer.from(await f.arrayBuffer()));
+  return rel;
+}
+
+export async function saveImages(files: File[], folder: string, prefix = "img") {
+  const out: string[] = [];
+  for (const f of files) if (f && typeof f !== "string" && f.size) out.push(await saveUpload(f, folder, { imagesOnly: true, prefix }));
+  return out;
 }

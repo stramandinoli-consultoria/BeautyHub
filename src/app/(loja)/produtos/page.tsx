@@ -1,8 +1,9 @@
-import { ProductListing } from "@/components/ProductListing";
+import { Listing } from "@/components/Listing";
 
 export const metadata = { title: "Produtos" };
 
 export default async function Produtos({ searchParams }: PageProps<"/produtos">) {
   const sp = await searchParams;
-  return <ProductListing basePath="/produtos" searchParams={sp} title={sp.q ? `Busca: ${sp.q}` : "Todos os produtos"} />;
+  const q = typeof sp.search === "string" ? sp.search : "";
+  return <Listing title={q ? `Resultados para "${q}"` : sp.ofertas ? "Ofertas especiais" : sp.destaque ? "Produtos em destaque" : "Produtos"} base="/produtos" sp={sp} />;
 }

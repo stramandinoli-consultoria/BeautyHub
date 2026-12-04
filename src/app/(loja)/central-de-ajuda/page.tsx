@@ -1,28 +1,33 @@
+import Link from "next/link";
 import { db } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
-import { openTicket } from "@/app/actions/account";
+import { LANG_ID } from "@/lib/php";
 
 export const metadata = { title: "Central de Ajuda" };
+export const dynamic = "force-dynamic";
 
 export default async function Ajuda({ searchParams }: PageProps<"/central-de-ajuda">) {
-  const [articles, user, sp] = await Promise.all([db.knowledgeArticle.findMany({ orderBy: { category: "asc" } }), getCurrentUser(), searchParams]);
+  const q = String((await searchParams).q ?? "");
+  const [cats, items] = await Promise.all([
+    db.knowledge_base_categories.findMany({ where: { lang_id: LANG_ID }, orderBy: { category_order: "asc" } }),
+    db.knowledge_base.findMany({ where: { lang_id: LANG_ID, ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { content: { contains: q, mode: "insensitive" } }] } : {}) }, orderBy: { content_order: "asc" } }),
+  ]);
   return (
-    <div className="mx-auto grid max-w-5xl gap-8 px-4 py-10 md:grid-cols-[1fr_360px]">
-      <div>
-        <h1 className="mb-4 text-2xl font-bold">Central de Ajuda (SAC)</h1>
-        {articles.length === 0 && <p className="text-gray-500">Ainda não há artigos publicados.</p>}
-        {articles.map((a) => (
-          <details key={a.id} className="border-b py-3"><summary className="cursor-pointer font-semibold">{a.title} <span className="badge">{a.category}</span></summary><div className="prose-content mt-2 text-sm" dangerouslySetInnerHTML={{ __html: a.content }} /></details>
-        ))}
+    <div className="mx-auto max-w-5xl px-4 py-8">
+      <h1 className="mb-4 text-2xl font-bold">Central de Ajuda</h1>
+      <form className="mb-6 flex"><input name="q" defaultValue={q} placeholder="Como podemos ajudar?" className="input rounded-r-none" /><button className="btn rounded-l-none">Buscar</button></form>
+      <div className="grid gap-6 md:grid-cols-2">
+        {cats.map((c) => {
+          const list = items.filter((i) => String(i.category_id) === String(c.id));
+          if (!list.length) return null;
+          return (
+            <div key={c.id} className="card">
+              <h2 className="mb-2 font-semibold">{c.name}</h2>
+              <ul className="space-y-1 text-sm">{list.map((i) => <li key={i.id}><Link href={`/central-de-ajuda/${i.slug}`} className="text-brand hover:underline">{i.title}</Link></li>)}</ul>
+            </div>
+          );
+        })}
       </div>
-      <form action={openTicket} className="card h-fit space-y-3">
-        <h2 className="font-bold">Abrir chamado</h2>
-        {sp.chamado && <p className="rounded bg-green-50 p-2 text-sm text-green-800">Chamado aberto. Você receberá a resposta por e-mail.</p>}
-        {!user && <div><label className="label">E-mail</label><input name="email" type="email" required className="input" /></div>}
-        <div><label className="label">Assunto</label><input name="subject" required className="input" /></div>
-        <div><label className="label">Mensagem</label><textarea name="text" required rows={4} className="input" /></div>
-        <button className="btn">Enviar</button>
-      </form>
+      <p className="mt-8 text-sm">Não encontrou? <Link href="/chamados/novo" className="text-brand">Abra um chamado</Link>.</p>
     </div>
   );
 }

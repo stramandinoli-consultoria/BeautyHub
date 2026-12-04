@@ -1,22 +1,18 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { dateBR } from "@/lib/format";
+import { dateTimeBR } from "@/lib/format";
 
-const ST = { OPEN: "Aberto", ANSWERED: "Respondido", CLOSED: "Fechado" } as const;
+const STATUS: Record<number, string> = { 1: "Aberto", 2: "Respondido", 3: "Fechado" };
 
-export default async function Chamados({ searchParams }: PageProps<"/admin/chamados">) {
-  const sp = await searchParams;
-  const status = (Object.keys(ST).includes(String(sp.status)) ? String(sp.status) : "OPEN") as keyof typeof ST;
-  const [tickets, counts] = await Promise.all([
-    db.supportTicket.findMany({ where: { status }, orderBy: { updatedAt: "desc" } }),
-    db.supportTicket.groupBy({ by: ["status"], _count: true }),
-  ]);
+export default async function AdminChamados({ searchParams }: PageProps<"/admin/chamados">) {
+  const st = Number((await searchParams).status ?? 1);
+  const list = await db.support_tickets.findMany({ where: { status: st }, orderBy: { updated_at: "desc" }, take: 200 });
   return (
-    <>
-      <h1 className="mb-4 text-2xl font-bold">Chamados</h1>
-      <div className="mb-4 flex gap-2">{Object.entries(ST).map(([k, l]) => <Link key={k} href={`/admin/chamados?status=${k}`} className={k === status ? "btn btn-sm" : "btn-gray"}>{l} ({counts.find((c) => c.status === k)?._count ?? 0})</Link>)}</div>
-      <table className="table card p-0"><thead><tr><th>ID</th><th>Assunto</th><th>E-mail</th><th>Data</th><th>Atualizado</th><th /></tr></thead>
-        <tbody>{tickets.map((t) => <tr key={t.id}><td>{t.id}</td><td>{t.subject}</td><td>{t.email}</td><td>{dateBR(t.createdAt)}</td><td>{dateBR(t.updatedAt)}</td><td><Link href={`/admin/chamados/${t.id}`} className="text-brand">Abrir</Link></td></tr>)}</tbody></table>
-    </>
+    <div className="card">
+      <h1 className="mb-3 text-xl font-bold">Chamados de suporte</h1>
+      <div className="mb-3 flex gap-2 text-sm">{[1, 2, 3].map((s) => <Link key={s} href={`/admin/chamados?status=${s}`} className={s === st ? "btn btn-sm" : "btn-gray"}>{STATUS[s]}</Link>)}</div>
+      <table className="table"><thead><tr><th>#</th><th>Assunto</th><th>Nome</th><th>E-mail</th><th>Atualizado</th></tr></thead>
+        <tbody>{list.map((t) => <tr key={t.id}><td>{t.id}</td><td><Link href={`/admin/chamados/${t.id}`} className="text-brand">{t.subject}</Link></td><td>{t.name}</td><td>{t.email}</td><td>{dateTimeBR(t.updated_at)}</td></tr>)}</tbody></table>
+    </div>
   );
 }

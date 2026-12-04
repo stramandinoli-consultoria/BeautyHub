@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import { getSettings } from "@/lib/settings";
+import { getConfig, rebrand, SITE_NAME } from "@/lib/settings";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export async function generateMetadata(): Promise<Metadata> {
-  const s = await getSettings();
-  return { title: { default: s.siteTitle, template: `%s - ${s.siteName}` }, description: s.siteDescription };
+  const { site } = await getConfig();
+  return {
+    title: { default: rebrand(site?.site_title) || SITE_NAME, template: `%s - ${SITE_NAME}` },
+    description: rebrand(site?.site_description),
+    keywords: rebrand(site?.keywords),
+  };
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

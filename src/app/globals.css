@@ -52,3 +52,12 @@ body {
 .prose-content h3 {
   @apply mb-2 mt-4 font-semibold;
 }
+.select {
+  @apply w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm;
+}
+.btn-danger {
+  @apply inline-flex items-center justify-center rounded-md bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700;
+}
+.side-link {
+  @apply block rounded px-3 py-1.5 text-sm text-gray-300 hover:bg-white/10 hover:text-white;
+}

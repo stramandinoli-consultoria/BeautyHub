@@ -1,159 +1,105 @@
 "use server";
-
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { requireSeller } from "@/lib/auth";
-import { slugify } from "@/lib/format";
-import { getSettings } from "@/lib/settings";
-import { saveImages } from "@/lib/upload";
-import type { ItemStatus, ListingType, ProductType } from "@/generated/prisma/enums";
+import { asaas, asaasConfig, asaasErrorMessage } from "@/lib/asaas";
+import { toCents } from "@/lib/format";
+import type { FormState } from "@/components/ActionForm";
 
-const num = (v: FormDataEntryValue | null) => {
-  const s = String(v ?? "").replace(",", ".").trim();
-  return s === "" ? null : Number(s);
-};
-
-/** "Cor: Vermelho=#ff0000, Azul" por linha. */
-function parseVariations(text: string) {
-  return text.split("\n").map((l) => l.trim()).filter((l) => l.includes(":")).map((line) => {
-    const [label, rest] = [line.slice(0, line.indexOf(":")).trim(), line.slice(line.indexOf(":") + 1)];
-    const options = rest.split(",").map((o) => o.trim()).filter(Boolean).map((o) => {
-      const [name, color] = o.split("=").map((x) => x.trim());
-      return { name, colorHex: color && /^#[0-9a-f]{3,6}$/i.test(color) ? color : null };
-    });
-    return { label, displayType: options.some((o) => o.colorHex) ? ("COLOR" as const) : ("TEXT" as const), options };
-  }).filter((v) => v.label && v.options.length);
-}
-
-export async function saveProduct(form: FormData) {
-  const { shop } = await requireSeller();
-  const s = await getSettings();
-  const id = form.get("id") ? Number(form.get("id")) : null;
-  const existing = id ? await db.product.findFirst({ where: { id, shopId: shop.id } }) : null;
-  if (id && !existing) redirect("/dashboard/produtos");
-  const title = String(form.get("title") ?? "").trim();
-  if (!title) redirect(id ? `/dashboard/editar-produto/${id}?erro=titulo` : "/dashboard/adicionar-produto?erro=titulo");
-  const asDraft = form.get("intent") === "draft";
-  const needsApproval = s.requireProductApproval === "1";
-  const status = asDraft ? "DRAFT" : existing?.status === "ACTIVE" && !needsApproval ? "ACTIVE" : needsApproval ? "PENDING" : "ACTIVE";
-  const data = {
-    title, slug: slugify(String(form.get("slug") || title)),
-    shortDescription: String(form.get("shortDescription") ?? ""), description: String(form.get("description") ?? ""),
-    tags: String(form.get("tags") ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
-    categoryId: num(form.get("categoryId")), brandId: num(form.get("brandId")),
-    productType: String(form.get("productType") ?? "PHYSICAL") as ProductType, listingType: String(form.get("listingType") ?? "SALE") as ListingType,
-    sku: String(form.get("sku") ?? "") || null, price: num(form.get("price")) ?? 0, priceDiscounted: num(form.get("priceDiscounted")),
-    vatRate: num(form.get("vatRate")), stock: num(form.get("stock")) ?? 0,
-    heightCm: num(form.get("heightCm")), widthCm: num(form.get("widthCm")), depthCm: num(form.get("depthCm")), weightG: num(form.get("weightG")),
-    videoUrl: String(form.get("videoUrl") ?? "") || null, visible: form.get("visible") !== "0", status: status as "DRAFT" | "PENDING" | "ACTIVE",
-  };
-  const product = existing ? await db.product.update({ where: { id: existing.id }, data }) : await db.product.create({ data: { ...data, shopId: shop.id } });
-
-  const urls = await saveImages(form.getAll("images") as File[], `produtos/${product.id}`);
-  const count = await db.productImage.count({ where: { productId: product.id } });
-  if (urls.length) await db.productImage.createMany({ data: urls.map((url, i) => ({ productId: product.id, url, sortOrder: count + i, isMain: count + i === 0 })) });
-
-  const varText = String(form.get("variations") ?? "");
-  await db.variation.deleteMany({ where: { productId: product.id } });
-  for (const v of parseVariations(varText))
-    await db.variation.create({ data: { productId: product.id, label: v.label, displayType: v.displayType, options: { create: v.options } } });
-
-  const fields = await db.customField.findMany({ where: { active: true } });
-  await db.customFieldValue.deleteMany({ where: { productId: product.id } });
-  for (const f of fields) {
-    const v = String(form.get(`cf_${f.id}`) ?? "").trim();
-    if (v) await db.customFieldValue.create({ data: { fieldId: f.id, productId: product.id, value: v } });
+export async function saveShopSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireSeller();
+  const g = (k: string) => String(fd.get(k) ?? "").trim();
+  const cfg = await db.general_settings.findFirst();
+  const username = g("shop_name");
+  if (username && username !== user.username) {
+    if (!cfg?.vendors_change_shop_name) return { error: "A troca do nome da loja está desativada pelo administrador." };
+    if (await db.users.findFirst({ where: { username, id: { not: user.id } } })) return { error: "Nome de loja já usado." };
   }
-  redirect(`/dashboard/produtos?salvo=${product.id}`);
-}
-
-export async function deleteProductImage(form: FormData) {
-  const { shop } = await requireSeller();
-  const img = await db.productImage.findUnique({ where: { id: Number(form.get("imageId")) }, include: { product: true } });
-  if (img && img.product.shopId === shop.id) await db.productImage.delete({ where: { id: img.id } });
-  revalidatePath(`/dashboard/editar-produto/${img?.productId}`);
-}
-
-export async function productQuickAction(form: FormData) {
-  const { shop } = await requireSeller();
-  const id = Number(form.get("id"));
-  const action = String(form.get("action"));
-  const p = await db.product.findFirst({ where: { id, shopId: shop.id } });
-  if (!p) return;
-  if (action === "hide") await db.product.update({ where: { id }, data: { visible: false } });
-  if (action === "show") await db.product.update({ where: { id }, data: { visible: true } });
-  if (action === "sold") await db.product.update({ where: { id }, data: { isSold: !p.isSold } });
-  if (action === "delete") await db.product.update({ where: { id }, data: { status: "DELETED" } });
-  revalidatePath("/dashboard/produtos");
-}
-
-export async function updateItemStatus(form: FormData) {
-  const { shop } = await requireSeller();
-  const id = Number(form.get("id"));
-  const item = await db.orderItem.findFirst({ where: { id, shopId: shop.id }, include: { order: true } });
-  if (!item || item.order.paymentStatus !== "PAID") return;
-  const status = String(form.get("status")) as ItemStatus;
-  if (!["PROCESSING", "SHIPPED", "CANCELLED"].includes(status)) return;
-  await db.orderItem.update({ where: { id }, data: { status, trackingCode: String(form.get("trackingCode") ?? "") || item.trackingCode } });
-  revalidatePath("/dashboard/vendas");
-}
-
-export async function saveShopSettings(form: FormData) {
-  const { shop } = await requireSeller();
-  const g = (k: string) => String(form.get(k) ?? "").trim() || null;
-  await db.shop.update({
-    where: { id: shop.id },
+  await db.users.update({
+    where: { id: user.id },
     data: {
-      name: g("name") ?? shop.name, description: g("description"), phone: g("phone"), zipCode: g("zipCode"),
-      vacationMode: form.get("vacationMode") === "1", vacationMessage: g("vacationMessage"), policies: g("policies"),
-      facebookUrl: g("facebookUrl"), instagramUrl: g("instagramUrl"), whatsappUrl: g("whatsappUrl"), youtubeUrl: g("youtubeUrl"),
+      username: username || user.username, about_me: g("about_me"), vacation_mode: fd.get("vacation_mode") === "on", vacation_message: g("vacation_message"),
+      cash_on_delivery: fd.get("cash_on_delivery") === "on", is_fixed_vat: fd.get("is_fixed_vat") === "on", fixed_vat_rate: Number(g("fixed_vat_rate").replace(",", ".")) || 0,
+      show_rss_feeds: fd.get("show_rss_feeds") === "on",
     },
   });
-  redirect("/dashboard/loja-configuracoes?salvo=1");
+  revalidatePath("/dashboard/loja");
+  return { ok: "Configurações da loja salvas." };
 }
 
-export async function saveCoupon(form: FormData) {
-  const { shop } = await requireSeller();
-  const code = String(form.get("code") ?? "").trim().toUpperCase();
-  if (!code) return;
-  await db.coupon.upsert({
-    where: { shopId_code: { shopId: shop.id, code } },
-    create: {
-      shopId: shop.id, code, discountRate: Number(form.get("discountRate")), quantity: Number(form.get("quantity")),
-      minAmount: num(form.get("minAmount")), expiresAt: new Date(String(form.get("expiresAt"))),
-    },
-    update: { discountRate: Number(form.get("discountRate")), quantity: Number(form.get("quantity")), expiresAt: new Date(String(form.get("expiresAt"))) },
+/**
+ * Conta Asaas do vendedor (tabela asaas_accounts):
+ * - "Criar subconta": POST /accounts na conta do marketplace; o Asaas devolve id e walletId.
+ * - "Já tenho conta Asaas": informa o walletId da própria conta.
+ */
+export async function createAsaasAccount(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireSeller();
+  const cfg = await asaasConfig();
+  const g = (k: string) => String(fd.get(k) ?? "").trim();
+  const cpfCnpj = g("cpfCnpj").replace(/\D/g, "");
+  if (cpfCnpj.length !== 11 && cpfCnpj.length !== 14) return { error: "CPF ou CNPJ inválido." };
+  const document_hash = createHash("sha256").update(cpfCnpj).digest("hex");
+  const existing = await db.asaas_accounts.findUnique({ where: { user_id_environment: { user_id: user.id, environment: cfg.environment } } });
+  if (existing?.wallet_id) return { error: "Sua loja já tem carteira Asaas." };
+  await db.asaas_accounts.upsert({
+    where: { user_id_environment: { user_id: user.id, environment: cfg.environment } },
+    create: { user_id: user.id, environment: cfg.environment, document_hash, creation_started: 1 },
+    update: { document_hash, creation_started: 1 },
   });
-  revalidatePath("/dashboard/cupons");
+  try {
+    const acc = await asaas<{ id: string; walletId: string }>("POST", "/accounts", {
+      name: g("name"), email: g("email"), cpfCnpj, birthDate: g("birthDate") || undefined, companyType: cpfCnpj.length === 14 ? g("companyType") || "LIMITED" : undefined,
+      mobilePhone: g("mobilePhone").replace(/\D/g, ""), incomeValue: Number(g("incomeValue").replace(/\./g, "").replace(",", ".")) || 5000,
+      address: g("address"), addressNumber: g("addressNumber"), province: g("province"), postalCode: g("postalCode").replace(/\D/g, ""),
+    });
+    await db.asaas_accounts.update({ where: { user_id_environment: { user_id: user.id, environment: cfg.environment } }, data: { account_id: acc.id, wallet_id: acc.walletId, creation_started: 0 } });
+  } catch (e) {
+    await db.asaas_accounts.update({ where: { user_id_environment: { user_id: user.id, environment: cfg.environment } }, data: { creation_started: 0 } });
+    return { error: asaasErrorMessage(e) };
+  }
+  revalidatePath("/dashboard/asaas");
+  return { ok: "Subconta criada! Você receberá o e-mail do Asaas para definir a senha e enviar documentos." };
 }
 
-export async function deleteCoupon(form: FormData) {
-  const { shop } = await requireSeller();
-  await db.coupon.deleteMany({ where: { id: Number(form.get("id")), shopId: shop.id } });
-  revalidatePath("/dashboard/cupons");
+export async function linkAsaasWallet(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireSeller();
+  const cfg = await asaasConfig();
+  const wallet = String(fd.get("wallet_id") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(wallet)) return { error: "walletId inválido (formato UUID)." };
+  const doc = String(fd.get("cpfCnpj") ?? "").replace(/\D/g, "");
+  await db.asaas_accounts.upsert({
+    where: { user_id_environment: { user_id: user.id, environment: cfg.environment } },
+    create: { user_id: user.id, environment: cfg.environment, document_hash: createHash("sha256").update(doc || String(user.id)).digest("hex"), wallet_id: wallet, creation_started: 0 },
+    update: { wallet_id: wallet },
+  });
+  revalidatePath("/dashboard/asaas");
+  return { ok: "Carteira vinculada." };
 }
 
-export async function saveShippingZone(form: FormData) {
-  const { shop } = await requireSeller();
-  const ufs = form.getAll("ufs").map(String);
-  const methods = [{ name: String(form.get("methodName") || "Entrega padrão"), cost: num(form.get("cost")) ?? 0, freeAbove: num(form.get("freeAbove")), days: num(form.get("days")) }];
-  await db.shippingZone.create({ data: { shopId: shop.id, name: String(form.get("name") || "Zona"), ufs, methods } });
-  revalidatePath("/dashboard/configuracoes-envio");
+/** Pedido de saque do saldo (para vendas fora do Asaas), com as contas de saque do vendedor. */
+export async function requestPayout(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireSeller();
+  const ps = await db.payment_settings.findFirst();
+  const method = String(fd.get("payout_method") ?? "");
+  const amount = toCents(String(fd.get("amount") ?? "")) ?? BigInt(0);
+  const min: Record<string, bigint | null | undefined> = { paypal: ps?.min_payout_paypal, iban: ps?.min_payout_iban, swift: ps?.min_payout_swift, bitcoin: ps?.min_payout_bitcoin, pix: ps?.min_payout_iban };
+  if (amount <= BigInt(0) || amount > (user.balance ?? BigInt(0))) return { error: "Valor maior que o saldo disponível." };
+  if (min[method] && amount < (min[method] ?? BigInt(0))) return { error: "Valor abaixo do mínimo para saque." };
+  await db.$transaction([
+    db.payouts.create({ data: { user_id: user.id, payout_method: method, amount, currency: "BRL", status: false } }),
+    db.users.update({ where: { id: user.id }, data: { balance: { decrement: amount } } }),
+  ]);
+  revalidatePath("/dashboard/saques");
+  return { ok: "Pedido de saque enviado." };
 }
 
-export async function deleteShippingZone(form: FormData) {
-  const { shop } = await requireSeller();
-  await db.shippingZone.deleteMany({ where: { id: Number(form.get("id")), shopId: shop.id } });
-  revalidatePath("/dashboard/configuracoes-envio");
-}
-
-export async function decideRefund(form: FormData) {
-  const { shop } = await requireSeller();
-  const r = await db.refundRequest.findUnique({ where: { id: Number(form.get("id")) }, include: { orderItem: true } });
-  if (!r || r.orderItem.shopId !== shop.id || r.status !== "PENDING") return;
-  const approve = form.get("decision") === "approve";
-  await db.refundRequest.update({ where: { id: r.id }, data: { status: approve ? "APPROVED" : "REJECTED" } });
-  if (approve) await db.orderItem.update({ where: { id: r.orderItemId }, data: { status: "REFUNDED" } });
-  revalidatePath("/dashboard/reembolsos");
+export async function savePayoutAccount(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireSeller();
+  const g = (k: string) => String(fd.get(k) ?? "").trim() || null;
+  const data = { payout_paypal_email: g("payout_paypal_email"), iban_full_name: g("iban_full_name"), iban_bank_name: g("iban_bank_name"), iban_number: g("iban_number"), iban_country_id: "30" };
+  const acc = await db.users_payout_accounts.findFirst({ where: { user_id: user.id } });
+  if (acc) await db.users_payout_accounts.update({ where: { id: acc.id }, data });
+  else await db.users_payout_accounts.create({ data: { ...data, user_id: user.id } });
+  return { ok: "Dados de recebimento salvos." };
 }

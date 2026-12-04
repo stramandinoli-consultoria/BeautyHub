@@ -1,43 +1,32 @@
 import Link from "next/link";
+import { Fragment } from "react";
+import { categoryTree, type CategoryNode } from "@/lib/catalog";
 import { db } from "@/lib/db";
-import { deleteCategory, saveCategory } from "@/app/actions/admin";
-import { Flash } from "@/components/PanelShell";
+import { deleteCategory } from "@/app/actions/categories";
 
-export default async function Categorias({ searchParams }: PageProps<"/admin/categorias">) {
-  const sp = await searchParams;
-  const cats = await db.category.findMany({ include: { parent: true, _count: { select: { products: true } } }, orderBy: [{ parentId: { sort: "asc", nulls: "first" } }, { sortOrder: "asc" }] });
-  const edit = sp.editar ? cats.find((c) => c.id === Number(sp.editar)) : undefined;
-  const parents = cats.filter((c) => !c.parentId);
+function Rows({ nodes, depth, counts }: { nodes: CategoryNode[]; depth: number; counts: Map<number, number> }) {
+  return nodes.map((c) => (
+    <Fragment key={c.id}>
+      <tr>
+        <td>{c.id}</td>
+        <td style={{ paddingLeft: 12 + depth * 20 }}>{depth > 0 && "↳ "}<Link href={`/admin/categorias/${c.id}`} className="text-brand">{c.name}</Link></td>
+        <td>{c.slug}</td><td>{c.order}</td><td>{counts.get(c.id) ?? 0}</td>
+        <td className="text-xs">{c.raw.visibility ? "Visível" : "Oculta"}{c.show_on_main_menu ? " · Menu" : ""}{c.raw.is_featured ? " · Destaque" : ""}{c.raw.show_products_on_index ? " · Na home" : ""}</td>
+        <td>{!c.children.length && <form action={deleteCategory}><input type="hidden" name="id" value={c.id} /><button className="text-red-600">Excluir</button></form>}</td>
+      </tr>
+      <Rows nodes={c.children} depth={depth + 1} counts={counts} />
+    </Fragment>
+  ));
+}
+
+export default async function Categorias() {
+  const [tree, counts] = await Promise.all([categoryTree(false), db.products.groupBy({ by: ["category_id"], where: { is_deleted: false }, _count: true })]);
+  const map = new Map(counts.map((c) => [c.category_id ?? 0, c._count]));
   return (
-    <>
-      <h1 className="mb-4 text-2xl font-bold">Categorias</h1>
-      <Flash show={sp.salvo}>Categoria salva.</Flash>
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <div className="card overflow-x-auto p-0"><table className="table">
-          <thead><tr><th>ID</th><th>Nome</th><th>Pai</th><th>Ordem</th><th>Produtos</th><th>Menu</th><th>Destaque</th><th>Visível</th><th /></tr></thead>
-          <tbody>{cats.map((c) => (
-            <tr key={c.id}><td>{c.id}</td><td className={c.parentId ? "pl-6" : "font-semibold"}>{c.name}</td><td>{c.parent?.name}</td><td>{c.sortOrder}</td><td>{c._count.products}</td>
-              <td>{c.showOnMainMenu ? "Sim" : "Não"}</td><td>{c.featured ? "Sim" : "Não"}</td><td>{c.visible ? "Sim" : "Não"}</td>
-              <td className="whitespace-nowrap"><Link href={`/admin/categorias?editar=${c.id}`} className="text-brand">Editar</Link>
-                <form action={deleteCategory} className="ml-2 inline"><input type="hidden" name="id" value={c.id} /><button className="text-red-600">Excluir</button></form></td></tr>
-          ))}</tbody></table></div>
-        <form action={saveCategory} className="card h-fit space-y-3" key={edit?.id ?? "new"}>
-          <h2 className="font-bold">{edit ? `Editar: ${edit.name}` : "Adicionar categoria"}</h2>
-          {edit && <input type="hidden" name="id" value={edit.id} />}
-          <div><label className="label">Nome</label><input name="name" required defaultValue={edit?.name} className="input" /></div>
-          <div><label className="label">Slug (vazio = automático)</label><input name="slug" defaultValue={edit?.slug} className="input" /></div>
-          <div><label className="label">Categoria pai</label><select name="parentId" defaultValue={edit?.parentId ?? ""} className="input"><option value="">Nenhuma (principal)</option>{parents.filter((p) => p.id !== edit?.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
-          <div><label className="label">Título (meta)</label><input name="metaTitle" defaultValue={edit?.metaTitle ?? ""} className="input" /></div>
-          <div><label className="label">Descrição (meta)</label><input name="metaDescription" defaultValue={edit?.metaDescription ?? ""} className="input" /></div>
-          <div><label className="label">Palavras-chave (meta)</label><input name="keywords" defaultValue={edit?.keywords ?? ""} className="input" /></div>
-          <div><label className="label">Ordem</label><input name="sortOrder" type="number" defaultValue={edit?.sortOrder ?? 0} className="input" /></div>
-          <div><label className="label">Imagem</label><input name="image" type="file" accept="image/*" className="input" /></div>
-          {[["visible", "Visível", edit?.visible ?? true], ["showOnMainMenu", "Mostrar no menu principal", edit?.showOnMainMenu ?? true], ["featured", "Bloco na página inicial", edit?.featured ?? false]].map(([n, l, v]) => (
-            <label key={n as string} className="flex items-center gap-2 text-sm"><input type="checkbox" name={n as string} defaultChecked={v as boolean} /> {l as string}</label>
-          ))}
-          <div className="flex gap-2"><button className="btn">Salvar</button>{edit && <Link href="/admin/categorias" className="btn-gray">Cancelar</Link>}</div>
-        </form>
-      </div>
-    </>
+    <div className="card">
+      <div className="mb-4 flex justify-between"><h1 className="text-xl font-bold">Categorias</h1><Link href="/admin/categorias/novo" className="btn">+ Adicionar categoria</Link></div>
+      <table className="table"><thead><tr><th>ID</th><th>Nome</th><th>Slug</th><th>Ordem</th><th>Produtos</th><th>Opções</th><th /></tr></thead>
+        <tbody><Rows nodes={tree.roots} depth={0} counts={map} /></tbody></table>
+    </div>
   );
 }
