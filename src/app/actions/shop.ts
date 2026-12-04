@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { pricedCart, readCart, writeCart } from "@/lib/cart";
 import type { FormState } from "@/components/ActionForm";
+import { emailContact, emailNewMessage, emailQuote } from "@/lib/notify";
 
 const ip = async () => ((await headers()).get("x-forwarded-for") ?? "").split(",")[0] || "127.0.0.1";
 
@@ -97,6 +98,7 @@ export async function sendContact(_: FormState, fd: FormData): Promise<FormState
   const name = String(fd.get("name") ?? "").trim(), email = String(fd.get("email") ?? "").trim(), message = String(fd.get("message") ?? "").trim();
   if (!name || !email || !message) return { error: "Preencha todos os campos." };
   await db.contacts.create({ data: { name, email, message } });
+  await emailContact(name, email, message);
   return { ok: "Sua mensagem foi enviada. Obrigado!" };
 }
 
@@ -119,6 +121,7 @@ export async function startChat(_: FormState, fd: FormData): Promise<FormState> 
   const product_id = fd.get("product_id") ? BigInt(String(fd.get("product_id"))) : null;
   const chat = await db.chat.create({ data: { sender_id: user.id, receiver_id, subject: String(fd.get("subject") ?? "Mensagem"), product_id, updated_at: new Date() } });
   await db.chat_messages.create({ data: { chat_id: chat.id, sender_id: user.id, receiver_id, message, is_read: false, deleted_user_id: 0 } });
+  await emailNewMessage(receiver_id, user.username ?? "", chat.id);
   redirect(`/mensagens/${chat.id}`);
 }
 
@@ -135,8 +138,9 @@ export async function requestQuote(_: FormState, fd: FormData): Promise<FormStat
   if (!user) return { error: "Entre na sua conta para pedir orçamento." };
   const p = await db.products.findUnique({ where: { id: BigInt(String(fd.get("product_id"))) }, include: { details: { take: 1 } } });
   if (!p) return { error: "Produto não encontrado." };
-  await db.quote_requests.create({
+  const q = await db.quote_requests.create({
     data: { product_id: p.id, product_title: p.details[0]?.title ?? "", product_quantity: Number(fd.get("quantity") ?? 1), seller_id: p.user_id ?? 0, buyer_id: user.id, status: "pending", is_buyer_deleted: false, is_seller_deleted: false, updated_at: new Date() },
   });
+  await emailQuote(q.id, p.user_id ?? 0, `Novo pedido de orçamento: ${p.details[0]?.title ?? ""} (${q.product_quantity} un.)`);
   return { ok: "Pedido de orçamento enviado ao vendedor." };
 }

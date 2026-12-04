@@ -6,6 +6,7 @@ import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
 import { completeOrderItem } from "@/lib/orders";
 import { saveUpload } from "@/lib/upload";
 import type { FormState } from "@/components/ActionForm";
+import { emailNewMessage, emailTicket } from "@/lib/notify";
 
 /** Cliente confirma o recebimento do item: conclui o item e gera o ganho do vendedor. */
 export async function confirmReceived(fd: FormData) {
@@ -47,6 +48,7 @@ export async function replyChat(fd: FormData) {
     const receiver_id = chat.sender_id === user.id ? chat.receiver_id : chat.sender_id;
     await db.chat_messages.create({ data: { chat_id: chat.id, sender_id: user.id, receiver_id, message, is_read: false, deleted_user_id: 0 } });
     await db.chat.update({ where: { id: chat.id }, data: { updated_at: new Date() } });
+    await emailNewMessage(receiver_id ?? 0, user.username ?? "", chat.id);
   }
   revalidatePath(`/mensagens/${chat?.id}`);
 }
@@ -102,6 +104,7 @@ export async function openTicket(_: FormState, fd: FormData): Promise<FormState>
   if (!subject || !message) return { error: "Preencha assunto e mensagem." };
   const t = await db.support_tickets.create({ data: { user_id: user.id, name: user.username, email: user.email, subject, is_guest: false, status: 1, updated_at: new Date() } });
   await db.support_subtickets.create({ data: { ticket_id: t.id, user_id: user.id, message, is_support_reply: false } });
+  await emailTicket(t.id, subject);
   redirect(`/chamados/${t.id}`);
 }
 

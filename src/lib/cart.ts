@@ -44,7 +44,7 @@ export type PricedLine = {
   listingType: string;
 };
 
-export type ShippingChoice = { methodId: number | null; name: string; cost: number };
+export type ShippingChoice = { key: string; methodId: number | null; name: string; cost: number };
 
 /** Monta o carrinho com preços atuais (variação com preço próprio substitui o preço do produto). */
 export async function pricedCart(lines?: CartLine[]) {
@@ -96,9 +96,9 @@ export async function shippingOptions(sellerId: number, stateId: number | null, 
   for (const m of zone.methods) {
     const name = pickLang(m.name_array, "name") || m.method_type || "Envio";
     if (m.method_type === "free_shipping") {
-      if (subtotal >= Number(m.free_shipping_min_amount ?? 0)) opts.push({ methodId: m.id, name, cost: 0 });
-    } else if (m.method_type === "local_pickup") opts.push({ methodId: m.id, name, cost: Number(m.local_pickup_cost ?? 0) });
-    else opts.push({ methodId: m.id, name, cost: Number(m.flat_rate_cost ?? 0) });
+      if (subtotal >= Number(m.free_shipping_min_amount ?? 0)) opts.push({ key: `z${m.id}`, methodId: m.id, name, cost: 0 });
+    } else if (m.method_type === "local_pickup") opts.push({ key: `z${m.id}`, methodId: m.id, name, cost: Number(m.local_pickup_cost ?? 0) });
+    else opts.push({ key: `z${m.id}`, methodId: m.id, name, cost: Number(m.flat_rate_cost ?? 0) });
   }
   return opts.sort((a, b) => a.cost - b.cost);
 }

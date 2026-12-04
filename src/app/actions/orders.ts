@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser, isAdmin, requireAdmin, requireSeller } from "@/lib/auth";
 import { completeOrderItem, markOrderPaid, releaseStock } from "@/lib/orders";
+import { emailItemShipped, emailQuote, emailTicket } from "@/lib/notify";
 
 /** "Pagamento recebido" (botão do admin no pedido), igual ao original. */
 export async function adminMarkPaid(fd: FormData) {
@@ -34,6 +35,7 @@ export async function updateItemStatus(fd: FormData) {
         shipping_tracking_url: String(fd.get("shipping_tracking_url") ?? item.shipping_tracking_url ?? "") || null,
       },
     });
+    if (status === "shipped" && item.order_status !== "shipped") await emailItemShipped(item.id);
     if (status === "cancelled") {
       const all = await db.order_products.findMany({ where: { order_id: item.order_id } });
       if (all.every((i) => i.order_status === "cancelled")) {
@@ -64,6 +66,7 @@ export async function answerQuote(fd: FormData) {
   if (!q) return;
   const reject = fd.get("reject") === "1";
   const cents = Math.round(Number(String(fd.get("price") ?? "0").replace(/\./g, "").replace(",", ".")) * 100);
+  await emailQuote(q.id, q.buyer_id ?? 0, reject ? `O vendedor recusou o orçamento de ${q.product_title}.` : `Você recebeu uma proposta para ${q.product_title}.`);
   await db.quote_requests.update({ where: { id: q.id }, data: reject ? { status: "closed", updated_at: new Date() } : { status: "pending_quote", price_offered: BigInt(cents), price_currency: "BRL", updated_at: new Date() } });
   revalidatePath("/dashboard/orcamentos");
 }
@@ -84,6 +87,7 @@ export async function supportReply(fd: FormData) {
   const id = Number(fd.get("id"));
   const message = String(fd.get("message") ?? "").trim();
   if (message) await db.support_subtickets.create({ data: { ticket_id: id, user_id: admin.id, message, is_support_reply: true } });
-  await db.support_tickets.update({ where: { id }, data: { status: Number(fd.get("status") ?? 2), updated_at: new Date() } });
+  const t = await db.support_tickets.update({ where: { id }, data: { status: Number(fd.get("status") ?? 2), updated_at: new Date() } });
+  if (message && t.user_id) await emailTicket(id, t.subject ?? "", t.user_id);
   revalidatePath(`/admin/chamados/${id}`);
 }
