@@ -90,7 +90,7 @@ export async function deleteAddress(fd: FormData) {
 }
 
 /** Pedido de exclusão de conta (o admin aprova em "Solicitações de exclusão"). */
-export async function requestAccountDeletion(_: FormState): Promise<FormState> {
+export async function requestAccountDeletion(): Promise<FormState> {
   const user = await requireUser("/configuracoes");
   await db.users.update({ where: { id: user.id }, data: { account_delete_req: true, account_delete_req_date: new Date() } });
   return { ok: "Solicitação de exclusão enviada." };

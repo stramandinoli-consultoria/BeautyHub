@@ -52,7 +52,7 @@ export async function Listing({ title, base, sp, where = {}, category, descripti
   const keep = (extra: Record<string, string>) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && v && k !== "page") q.set(k, v);
-    for (const [k, v] of Object.entries(extra)) v ? q.set(k, v) : q.delete(k);
+    for (const [k, v] of Object.entries(extra)) { if (v) q.set(k, v); else q.delete(k); }
     const s = q.toString();
     return s ? `${base}?${s}` : base;
   };
