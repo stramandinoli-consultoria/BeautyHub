@@ -1,4 +1,5 @@
-// Modelo de dados do marketplace BeautyHub (recriação da Hairbrasilshop)
+// Estrutura idêntica ao banco da Hair Brasil Shop (108 tabelas; ci_sessions não é necessária).
+// Gerada a partir do backup MySQL e convertida para PostgreSQL. Relações em modo "prisma" (sem FKs no banco), como no original.
 
 generator client {
   provider = "prisma-client"
@@ -6,740 +7,1829 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider     = "postgresql"
+  relationMode = "prisma"
 }
 
-// ---------- Usuários e lojas ----------
-
-enum Role {
-  ADMIN
-  VENDOR
-  MEMBER
-  AFFILIATE
+model abuse_reports {
+  id             Int       @id @default(autoincrement())
+  item_type      String?   @default("product") @db.VarChar(30)
+  item_id        Int?
+  report_user_id Int?
+  description    String?   @db.VarChar(10000)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
 }
 
-enum UserStatus {
-  ACTIVE
-  BANNED
+model ad_spaces {
+  id              Int     @id @default(autoincrement())
+  lang_id         Int?    @default(1)
+  ad_space        String? @db.Text
+  ad_code_desktop String? @db.Text
+  desktop_width   Int?
+  desktop_height  Int?
+  ad_code_mobile  String? @db.Text
+  mobile_width    Int?
+  mobile_height   Int?
 }
 
-model User {
-  id                 Int        @id @default(autoincrement())
-  email              String     @unique
-  passwordHash       String
-  firstName          String
-  lastName           String
-  slug               String     @unique
-  phone              String?
-  taxId              String? // CPF/CNPJ
-  legalName          String? // Razão social
-  tradeName          String? // Nome fantasia
-  avatarUrl          String?
-  coverUrl           String?
-  role               Role       @default(MEMBER)
-  status             UserStatus @default(ACTIVE)
-  emailVerified      Boolean    @default(false)
-  balance            Decimal    @default(0) @db.Decimal(12, 2)
-  stateId            Int?
-  cityId             Int?
-  lastSeenAt         DateTime?
-  deletionRequested  Boolean    @default(false)
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
-
-  state              State?     @relation(fields: [stateId], references: [id])
-  city               City?      @relation(fields: [cityId], references: [id])
-  shop               Shop?
-  addresses          Address[]
-  orders             Order[]    @relation("BuyerOrders")
-  cartItems          CartItem[]
-  wishlist           WishlistItem[]
-  reviews            Review[]
-  comments           Comment[]
-  following          Follow[]   @relation("Follower")
-  followers          Follow[]   @relation("Followed")
-  payouts            Payout[]
-  walletDeposits     WalletDeposit[]
-  membership         MembershipPayment[]
-  tickets            SupportTicket[]
-  sentMessages       ChatMessage[] @relation("Sender")
-  conversationsA     Conversation[] @relation("ConvBuyer")
-  conversationsB     Conversation[] @relation("ConvSeller")
-  loginActivities    LoginActivity[]
-  abuseReports       AbuseReport[]
+model affiliate_earnings {
+  id              Int       @id @default(autoincrement())
+  referrer_id     Int?
+  order_id        Int?
+  product_id      BigInt?
+  seller_id       Int?
+  commission_rate Int?      @db.SmallInt
+  earned_amount   BigInt?
+  currency        String?   @default("BRL") @db.VarChar(20)
+  exchange_rate   Float?    @default(1)
+  created_at      DateTime? @default(now()) @db.Timestamp(0)
 }
 
-enum ShopStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-model Shop {
-  id               Int        @id @default(autoincrement())
-  userId           Int        @unique
-  name             String
-  slug             String     @unique
-  description      String?
-  phone            String?
-  zipCode          String? // CEP de origem
-  status           ShopStatus @default(PENDING)
-  rejectReason     String?
-  documentsUrl     String?
-  vacationMode     Boolean    @default(false)
-  vacationMessage  String?
-  policies         String?
-  facebookUrl      String?
-  instagramUrl     String?
-  whatsappUrl      String?
-  youtubeUrl       String?
-  membershipPlanId Int?
-  planExpiresAt    DateTime?
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
-
-  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  membershipPlan   MembershipPlan? @relation(fields: [membershipPlanId], references: [id])
-  products         Product[]
-  orderItems       OrderItem[]
-  coupons          Coupon[]
-  shippingZones    ShippingZone[]
-}
-
-model Follow {
-  followerId Int
-  followedId Int
-  createdAt  DateTime @default(now())
-  follower   User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
-  followed   User     @relation("Followed", fields: [followedId], references: [id], onDelete: Cascade)
-
-  @@id([followerId, followedId])
-}
-
-model LoginActivity {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  ip        String?
-  userAgent String?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-// ---------- Localização ----------
-
-model State {
-  id     Int    @id @default(autoincrement())
-  name   String
-  uf     String @unique
-  cities City[]
-  users  User[]
-}
-
-model City {
-  id      Int    @id @default(autoincrement())
-  name    String
-  stateId Int
-  state   State  @relation(fields: [stateId], references: [id])
-  users   User[]
-}
-
-model Address {
-  id           Int     @id @default(autoincrement())
-  userId       Int
-  label        String?
-  recipient    String
-  zipCode      String
-  street       String
-  number       String
-  complement   String?
-  neighborhood String
-  city         String
-  uf           String
-  phone        String?
-  isDefault    Boolean @default(false)
-  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-// ---------- Catálogo ----------
-
-model Category {
-  id              Int        @id @default(autoincrement())
-  name            String
-  slug            String     @unique
-  description     String?
-  metaTitle       String?
-  metaDescription String?
-  keywords        String?
-  imageUrl        String?
-  sortOrder       Int        @default(0)
-  visible         Boolean    @default(true)
-  showOnMainMenu  Boolean    @default(true)
-  featured        Boolean    @default(false)
-  parentId        Int?
-  parent          Category?  @relation("CategoryTree", fields: [parentId], references: [id])
-  children        Category[] @relation("CategoryTree")
-  products        Product[]
-  brands          Brand[]
-}
-
-model Brand {
-  id         Int        @id @default(autoincrement())
-  name       String
-  slug       String     @unique
-  logoUrl    String?
-  active     Boolean    @default(true)
-  categories Category[]
-  products   Product[]
-  createdAt  DateTime   @default(now())
-}
-
-enum ProductType {
-  PHYSICAL
-  DIGITAL
-}
-
-enum ListingType {
-  SALE // venda no marketplace
-  CLASSIFIED // anúncio / classificado
-  QUOTE // pedido de cotação
-}
-
-enum ProductStatus {
-  DRAFT
-  PENDING
-  ACTIVE
-  REJECTED
-  DELETED
-}
-
-model Product {
-  id               Int           @id @default(autoincrement())
-  shopId           Int
-  categoryId       Int?
-  brandId          Int?
-  title            String
-  slug             String
-  shortDescription String?
-  description      String?
-  tags             String[]
-  sku              String?
-  productType      ProductType   @default(PHYSICAL)
-  listingType      ListingType   @default(SALE)
-  status           ProductStatus @default(PENDING)
-  rejectReason     String?
-  visible          Boolean       @default(true)
-  isSold           Boolean       @default(false)
-  price            Decimal       @db.Decimal(12, 2)
-  priceDiscounted  Decimal?      @db.Decimal(12, 2)
-  vatRate          Decimal?      @db.Decimal(5, 2)
-  stock            Int           @default(0)
-  heightCm         Decimal?      @db.Decimal(8, 2)
-  widthCm          Decimal?      @db.Decimal(8, 2)
-  depthCm          Decimal?      @db.Decimal(8, 2)
-  weightG          Int?
-  videoUrl         String?
-  demoUrl          String?
-  externalLink     String?
-  isSpecialOffer   Boolean       @default(false) // "Produtos em Promoção"
-  featuredUntil    DateTime? // "Produtos em Destaque" pago
-  pageViews        Int           @default(0)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-
-  shop             Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  category         Category?     @relation(fields: [categoryId], references: [id])
-  brand            Brand?        @relation(fields: [brandId], references: [id])
-  images           ProductImage[]
-  variations       Variation[]
-  customValues     CustomFieldValue[]
-  reviews          Review[]
-  comments         Comment[]
-  wishlist         WishlistItem[]
-  cartItems        CartItem[]
-  orderItems       OrderItem[]
-  promotionPayments PromotionPayment[]
-  coupons          Coupon[]
-
-  @@index([status, visible])
-  @@index([shopId])
-  @@index([categoryId])
-}
-
-model ProductImage {
-  id        Int     @id @default(autoincrement())
-  productId Int
-  url       String
-  isMain    Boolean @default(false)
-  sortOrder Int     @default(0)
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-}
-
-enum VariationDisplay {
-  TEXT
-  IMAGE
-  COLOR
-}
-
-model Variation {
-  id          Int               @id @default(autoincrement())
-  productId   Int
-  label       String // ex.: Cor, Tamanho
-  displayType VariationDisplay  @default(TEXT)
-  visible     Boolean           @default(true)
-  product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
-  options     VariationOption[]
-}
-
-model VariationOption {
+model affiliate_links {
   id          Int       @id @default(autoincrement())
-  variationId Int
-  name        String
-  colorHex    String?
-  imageUrl    String?
-  stock       Int?
-  priceDelta  Decimal?  @db.Decimal(12, 2)
-  variation   Variation @relation(fields: [variationId], references: [id], onDelete: Cascade)
+  referrer_id Int?
+  product_id  BigInt?
+  seller_id   Int?
+  lang_id     Int?
+  link_short  String?   @db.VarChar(100)
+  created_at  DateTime? @default(now()) @db.Timestamp(0)
 }
 
-enum CustomFieldType {
-  TEXT
-  NUMBER
-  TEXTAREA
-  DATE
-  CHECKBOX
-  RADIO
-  DROPDOWN
+model api_keys {
+  id               Int       @id @default(autoincrement())
+  user_id          Int
+  integration_name String    @db.VarChar(100)
+  name             String    @db.VarChar(255)
+  api_key          String    @db.VarChar(64)
+  api_secret       String    @db.VarChar(128)
+  permissions      String?   @db.Text
+  is_active        Boolean?  @default(true)
+  last_used_at     DateTime? @db.Timestamp(0)
+  expires_at       DateTime? @db.Timestamp(0)
+  created_at       DateTime? @default(now()) @db.Timestamp(0)
+  updated_at       DateTime? @default(now()) @db.Timestamp(0)
 }
 
-model CustomField {
-  id         Int              @id @default(autoincrement())
-  name       String
-  type       CustomFieldType  @default(TEXT)
-  required   Boolean          @default(false)
-  fullWidth  Boolean          @default(false)
-  sortOrder  Int              @default(0)
-  active     Boolean          @default(true)
-  options    String[]
-  values     CustomFieldValue[]
+model asaas_accounts {
+  user_id          Int     
+  environment      String  @db.VarChar(30)
+  document_hash    String  @db.VarChar(64)
+  account_id       String? @db.VarChar(64)
+  wallet_id        String? @db.VarChar(64)
+  creation_started Int     @default(0) @db.SmallInt
+
+  @@id([user_id, environment])
+  @@unique([document_hash, environment], map: "asaas_accounts_document_hash_environment")
+  @@unique([wallet_id, environment], map: "asaas_accounts_wallet_id_environment")
 }
 
-model CustomFieldValue {
-  id        Int         @id @default(autoincrement())
-  fieldId   Int
-  productId Int
-  value     String
-  field     CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
-  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+model asaas_order_splits {
+  order_product_id Int    @id 
+  order_id         Int    
+  seller_id        Int    
+  wallet_id        String @db.VarChar(64)
+  gross_amount     BigInt
+  fee_amount       BigInt
+  split_amount     BigInt
+
+  @@index([order_id], map: "asaas_order_splits_order_id")
 }
 
-// ---------- Interações ----------
-
-model WishlistItem {
-  userId    Int
-  productId Int
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@id([userId, productId])
+model asaas_payments {
+  order_id             Int      @id 
+  external_reference   String   @unique(map: "asaas_payments_external_reference") @db.VarChar(64)
+  environment          String   @db.VarChar(30)
+  payment_id           String?  @unique(map: "asaas_payments_payment_id") @db.VarChar(64)
+  creation_started     Boolean  @default(false)
+  card_payment_started Boolean? @default(false)
+  split_required       Int?     @default(0) @db.SmallInt
+  split_payload        String?  @db.Text
+  principal_payout     Int?     @default(0) @db.SmallInt
+  payout_days          Int?     @default(15) 
+  received_at          BigInt?  @default(0)
 }
 
-model CartItem {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  productId Int
-  quantity  Int      @default(1)
-  options   String? // opções escolhidas (JSON)
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+model asaas_payouts {
+  id                 Int     @id @default(autoincrement()) 
+  order_id           Int     
+  seller_id          Int     
+  environment        String  @db.VarChar(30)
+  wallet_id          String? @db.VarChar(64)
+  amount             BigInt  @default(0)
+  external_reference String  @unique(map: "asaas_payouts_external_reference") @db.VarChar(64)
+  status             String  @default("waiting") @db.VarChar(20)
+  due_at             BigInt  @default(0)
+  started_at         BigInt  @default(0)
+  transfer_id        String? @unique(map: "asaas_payouts_transfer_id") @db.VarChar(64)
+  transfer_status    String? @db.VarChar(30)
+  last_error         String? @db.VarChar(64)
+  checked_at         BigInt  @default(0)
+
+  @@unique([order_id, seller_id], map: "asaas_payouts_order_id_seller_id")
+  @@index([status, checked_at], map: "asaas_payouts_status_checked_at")
 }
 
-model Review {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  productId Int
-  rating    Int
-  text      String?
-  ip        String?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, productId])
+model background_jobs {
+  name     String @id @db.VarChar(64)
+  next_run BigInt @default(0) 
 }
 
-model Comment {
+model bank_transfers {
+  id             Int       @id @default(autoincrement())
+  report_type    String?   @default("order") @db.VarChar(30)
+  report_item_id Int?
+  order_number   BigInt?
+  payment_note   String?   @db.VarChar(500)
+  receipt_path   String?   @db.VarChar(255)
+  user_id        Int?
+  status         String?   @default("pending") @db.VarChar(20)
+  ip_address     String?   @db.VarChar(50)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model blog_categories {
+  id             Int     @id @default(autoincrement())
+  lang_id        Int?    @default(1) @db.SmallInt
+  name           String? @db.VarChar(255)
+  slug           String? @db.VarChar(255)
+  description    String? @db.VarChar(500)
+  keywords       String? @db.VarChar(255)
+  category_order Int?    @db.SmallInt
+
+  @@index([lang_id], map: "blog_categories_idx_lang_id")
+  posts blog_posts[] @relation("blog_posts_category_id")
+}
+
+model blog_comments {
   id         Int       @id @default(autoincrement())
-  userId     Int?
-  name       String
-  email      String?
-  text       String
-  approved   Boolean   @default(false)
-  ip         String?
-  productId  Int?
-  blogPostId Int?
-  createdAt  DateTime  @default(now())
-  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  product    Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  blogPost   BlogPost? @relation(fields: [blogPostId], references: [id], onDelete: Cascade)
+  post_id    Int?
+  user_id    Int?
+  email      String?   @db.VarChar(255)
+  name       String?   @db.VarChar(255)
+  comment    String?   @db.VarChar(5000)
+  ip_address String?   @db.VarChar(50)
+  status     Boolean?  @default(true)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([post_id], map: "blog_comments_idx_post_id")
+  @@index([user_id], map: "blog_comments_idx_user_id")
 }
 
-model Conversation {
-  id        Int           @id @default(autoincrement())
-  subject   String
-  productId Int?
-  buyerId   Int
-  sellerId  Int
-  updatedAt DateTime      @updatedAt
-  createdAt DateTime      @default(now())
-  buyer     User          @relation("ConvBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
-  seller    User          @relation("ConvSeller", fields: [sellerId], references: [id], onDelete: Cascade)
-  messages  ChatMessage[]
+model blog_images {
+  id               Int     @id @default(autoincrement())
+  image_path       String? @db.VarChar(255)
+  image_path_thumb String? @db.VarChar(255)
+  storage          String? @default("local") @db.VarChar(20)
+  user_id          Int?
 }
 
-model ChatMessage {
-  id             Int          @id @default(autoincrement())
-  conversationId Int
-  senderId       Int
-  text           String
-  read           Boolean      @default(false)
-  createdAt      DateTime     @default(now())
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender         User         @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+model blog_posts {
+  id            Int       @id @default(autoincrement())
+  lang_id       Int?      @default(1) @db.SmallInt
+  title         String?   @db.VarChar(500)
+  slug          String?   @db.VarChar(500)
+  summary       String?   @db.VarChar(1000)
+  content       String?   @db.Text
+  keywords      String?   @db.VarChar(500)
+  category_id   Int?
+  storage       String?   @default("local") @db.VarChar(20)
+  image_default String?   @db.VarChar(255)
+  image_small   String?   @db.VarChar(255)
+  user_id       Int?      @default(1)
+  created_at    DateTime? @db.Timestamp(0)
+
+  @@index([category_id], map: "blog_posts_idx_category_id")
+  @@index([lang_id], map: "blog_posts_idx_lang_id")
+  category blog_categories? @relation("blog_posts_category_id", fields: [category_id], references: [id])
 }
 
-model AbuseReport {
-  id          Int      @id @default(autoincrement())
-  reporterId  Int?
-  targetType  String // product | shop | user
-  targetId    Int
-  description String
-  createdAt   DateTime @default(now())
-  reporter    User?    @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+model blog_tags {
+  id       Int     @id @default(autoincrement())
+  post_id  Int?
+  tag      String? @db.VarChar(255)
+  tag_slug String? @db.VarChar(255)
+
+  @@index([post_id], map: "blog_tags_idx_post_id")
 }
 
-// ---------- Pedidos e pagamentos ----------
-
-enum OrderStatus {
-  PENDING_PAYMENT
-  PROCESSING
-  SHIPPED
-  COMPLETED
-  CANCELLED
-  REFUNDED
+model brands {
+  id             Int       @id @default(autoincrement())
+  name           String?   @db.VarChar(255)
+  name_data      String?   @db.Text
+  category_data  String?   @db.Text
+  image_path     String?   @db.VarChar(255)
+  show_on_slider Boolean?  @default(false)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+  products products[] @relation("products_brand_id")
 }
 
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-  REFUNDED
+model bulk_product_image_batch_items {
+  id            BigInt  @id @default(autoincrement()) 
+  batch_id      BigInt  
+  file_name     String  @db.VarChar(255)
+  sku           String? @db.VarChar(100)
+  product_id    BigInt? 
+  image_order   Int     @default(0) 
+  status        String  @default("pending") @db.VarChar(12)
+  error_summary String? @db.VarChar(255)
+
+  @@index([batch_id, status], map: "bulk_product_image_batch_items_idx_bulk_image_items_progress")
+  @@index([batch_id, sku, image_order], map: "bulk_product_image_batch_items_idx_bulk_image_items_sku")
 }
 
-model Order {
-  id              Int           @id @default(autoincrement())
-  number          Int           @unique
-  buyerId         Int?
-  guestEmail      String?
-  status          OrderStatus   @default(PENDING_PAYMENT)
-  paymentStatus   PaymentStatus @default(PENDING)
-  paymentMethod   String?
-  subtotal        Decimal       @db.Decimal(12, 2)
-  shippingTotal   Decimal       @default(0) @db.Decimal(12, 2)
-  discountTotal   Decimal       @default(0) @db.Decimal(12, 2)
-  total           Decimal       @db.Decimal(12, 2)
-  couponCode      String?
-  shippingAddress Json?
-  billingAddress  Json?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  buyer           User?         @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: SetNull)
-  items           OrderItem[]
-  transactions    Transaction[]
+model bulk_product_image_batch_products {
+  batch_id   BigInt  
+  product_id BigInt  
+  sku        String? @db.VarChar(100)
+
+  @@id([batch_id, product_id])
+  @@index([batch_id, sku], map: "bulk_product_image_batch_products_idx_bulk_image_batch_8b4aa50a")
 }
 
-enum ItemStatus {
-  AWAITING_PAYMENT
-  PROCESSING
-  SHIPPED
-  DELIVERED
-  COMPLETED
-  CANCELLED
-  REFUND_REQUESTED
-  REFUNDED
+model bulk_product_image_batches {
+  id                BigInt    @id @default(autoincrement()) 
+  seller_id         Int       
+  mode              String    @db.VarChar(12)
+  new_products_only Boolean   @default(false)
+  archive_path      String    @db.VarChar(255)
+  archive_storage   String    @default("local") @db.VarChar(8)
+  status            String    @default("queued") @db.VarChar(16)
+  total_files       Int       @default(0) 
+  processed_files   Int       @default(0) 
+  succeeded_files   Int       @default(0) 
+  skipped_files     Int       @default(0) 
+  failed_files      Int       @default(0) 
+  error_summary     String?   @db.VarChar(255)
+  lease_until       BigInt    @default(0) 
+  created_at        DateTime? @db.Timestamp(0)
+  updated_at        DateTime? @db.Timestamp(0)
+  started_at        DateTime? @db.Timestamp(0)
+  finished_at       DateTime? @db.Timestamp(0)
+
+  @@index([status, lease_until], map: "bulk_product_image_batches_idx_bulk_image_batches_claim")
+  @@index([seller_id, id], map: "bulk_product_image_batches_idx_bulk_image_batches_seller")
 }
 
-model OrderItem {
-  id             Int        @id @default(autoincrement())
-  orderId        Int
-  productId      Int?
-  shopId         Int
-  title          String
-  unitPrice      Decimal    @db.Decimal(12, 2)
-  quantity       Int
-  options        String?
-  vat            Decimal    @default(0) @db.Decimal(12, 2)
-  shippingCost   Decimal    @default(0) @db.Decimal(12, 2)
-  total          Decimal    @db.Decimal(12, 2)
-  commissionRate Decimal    @default(0) @db.Decimal(5, 2)
-  sellerEarning  Decimal    @default(0) @db.Decimal(12, 2)
-  status         ItemStatus @default(AWAITING_PAYMENT)
-  trackingCode   String?
-  updatedAt      DateTime   @updatedAt
-  order          Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product        Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
-  shop           Shop       @relation(fields: [shopId], references: [id])
-  refund         RefundRequest?
+model categories {
+  id                        Int       @id @default(autoincrement())
+  slug                      String?   @db.VarChar(255)
+  parent_id                 Int?      @default(0)
+  tree_id                   Int?
+  level                     Int?
+  parent_tree               String?   @db.VarChar(255)
+  title_meta_tag            String?   @db.VarChar(255)
+  description               String?   @db.VarChar(500)
+  keywords                  String?   @db.VarChar(500)
+  category_order            Int?      @default(0) 
+  featured_order            Int?      @default(1) 
+  homepage_order            Int?      @default(5) 
+  visibility                Boolean?  @default(true)
+  is_featured               Boolean?  @default(false)
+  show_on_main_menu         Boolean?  @default(true)
+  show_image_on_main_menu   Boolean?  @default(false)
+  show_products_on_index    Boolean?  @default(false)
+  show_subcategory_products Boolean?  @default(false)
+  storage                   String?   @default("local") @db.VarChar(20)
+  image                     String?   @db.VarChar(255)
+  show_description          Boolean?  @default(false)
+  created_at                DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([category_order], map: "categories_idx_category_order")
+  @@index([featured_order], map: "categories_idx_featured_order")
+  @@index([is_featured], map: "categories_idx_is_featured")
+  @@index([level], map: "categories_idx_level")
+  @@index([parent_id], map: "categories_idx_parent_id")
+  @@index([parent_tree], map: "categories_idx_parent_tree")
+  @@index([show_on_main_menu], map: "categories_idx_show_on_main_menu")
+  @@index([show_products_on_index], map: "categories_idx_show_products_on_index")
+  @@index([slug], map: "categories_idx_slug")
+  @@index([tree_id], map: "categories_idx_tree_id")
+  @@index([visibility], map: "categories_idx_visibility")
+  products products[] @relation("products_category_id")
+  langs categories_lang[] @relation("categories_lang_category_id")
 }
 
-model Transaction {
-  id         Int           @id @default(autoincrement())
-  orderId    Int
-  method     String
-  gatewayId  String?
-  amount     Decimal       @db.Decimal(12, 2)
-  status     PaymentStatus
-  ip         String?
-  createdAt  DateTime      @default(now())
-  order      Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-}
-
-enum RequestStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-model RefundRequest {
-  id          Int           @id @default(autoincrement())
-  orderItemId Int           @unique
-  reason      String
-  status      RequestStatus @default(PENDING)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  orderItem   OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-}
-
-model Coupon {
-  id           Int       @id @default(autoincrement())
-  shopId       Int
-  code         String
-  discountRate Int // %
-  quantity     Int
-  used         Int       @default(0)
-  minAmount    Decimal?  @db.Decimal(12, 2)
-  expiresAt    DateTime
-  active       Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  shop         Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  products     Product[]
-
-  @@unique([shopId, code])
-}
-
-// ---------- Carteira, saques e planos ----------
-
-model WalletDeposit {
-  id        Int           @id @default(autoincrement())
-  userId    Int
-  method    String
-  gatewayId String?
-  amount    Decimal       @db.Decimal(12, 2)
-  status    PaymentStatus @default(PENDING)
-  createdAt DateTime      @default(now())
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model Payout {
-  id        Int           @id @default(autoincrement())
-  userId    Int
-  method    String // PIX, IBAN, SWIFT, PAYPAL
-  details   String // chave PIX etc.
-  amount    Decimal       @db.Decimal(12, 2)
-  status    RequestStatus @default(PENDING)
-  createdAt DateTime      @default(now())
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model MembershipPlan {
-  id           Int      @id @default(autoincrement())
-  title        String
-  numberOfAds  Int? // null = ilimitado
-  durationDays Int? // null = ilimitado
-  price        Decimal  @db.Decimal(12, 2)
-  isFree       Boolean  @default(false)
-  isPopular    Boolean  @default(false)
-  features     String[]
-  sortOrder    Int      @default(0)
-  active       Boolean  @default(true)
-  shops        Shop[]
-  payments     MembershipPayment[]
-}
-
-model MembershipPayment {
-  id        Int            @id @default(autoincrement())
-  userId    Int
-  planId    Int
-  method    String
-  gatewayId String?
-  amount    Decimal        @db.Decimal(12, 2)
-  status    PaymentStatus  @default(PENDING)
-  createdAt DateTime       @default(now())
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan      MembershipPlan @relation(fields: [planId], references: [id])
-}
-
-model PromotionPayment {
-  id        Int           @id @default(autoincrement())
-  productId Int
-  days      Int
-  amount    Decimal       @db.Decimal(12, 2)
-  method    String
-  status    PaymentStatus @default(PENDING)
-  createdAt DateTime      @default(now())
-  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-}
-
-// ---------- Frete ----------
-
-model ShippingZone {
-  id       Int      @id @default(autoincrement())
-  shopId   Int
-  name     String
-  ufs      String[] // estados cobertos
-  methods  Json // [{name, cost, freeAbove, days}]
-  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-}
-
-// ---------- Conteúdo ----------
-
-model Page {
-  id        Int      @id @default(autoincrement())
-  title     String
-  slug      String   @unique
-  content   String
-  location  String   @default("footer") // footer | top | none
-  visible   Boolean  @default(true)
-  isDefault Boolean  @default(false)
-  createdAt DateTime @default(now())
-}
-
-model BlogCategory {
-  id        Int        @id @default(autoincrement())
-  name      String
-  slug      String     @unique
-  sortOrder Int        @default(0)
-  posts     BlogPost[]
-}
-
-model BlogPost {
-  id         Int          @id @default(autoincrement())
-  categoryId Int
-  title      String
-  slug       String       @unique
-  summary    String?
-  content    String
-  imageUrl   String?
-  tags       String[]
-  createdAt  DateTime     @default(now())
-  category   BlogCategory @relation(fields: [categoryId], references: [id])
-  comments   Comment[]
-}
-
-model Slide {
+model categories_lang {
   id          Int     @id @default(autoincrement())
-  title       String?
-  description String?
-  link        String?
-  buttonText  String?
-  textColor   String  @default("#ffffff")
-  buttonColor String  @default("#c2185b")
-  imageUrl    String
-  mobileUrl   String?
-  sortOrder   Int     @default(0)
-  active      Boolean @default(true)
+  category_id Int?
+  lang_id     Int?    @default(1) @db.SmallInt
+  name        String? @db.VarChar(255)
+
+  @@index([category_id], map: "categories_lang_idx_category_id")
+  @@index([lang_id], map: "categories_lang_idx_lang_id")
+  category categories? @relation("categories_lang_category_id", fields: [category_id], references: [id])
 }
 
-model HomeBanner {
+model chat {
+  id          Int       @id @default(autoincrement())
+  sender_id   Int?
+  receiver_id Int?
+  subject     String?   @db.VarChar(500)
+  product_id  BigInt?   @default(0)
+  updated_at  DateTime? @db.Timestamp(0)
+  created_at  DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([receiver_id], map: "chat_idx_receiver_id")
+  @@index([sender_id], map: "chat_idx_sender_id")
+  messages chat_messages[] @relation("chat_messages_chat_id")
+}
+
+model chat_messages {
+  id              Int       @id @default(autoincrement())
+  chat_id         Int?
+  sender_id       Int?
+  receiver_id     Int?
+  message         String?   @db.VarChar(10000)
+  is_read         Boolean   @default(false)
+  deleted_user_id Int       @default(0)
+  created_at      DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([chat_id], map: "chat_messages_idx_conversation_id")
+  @@index([deleted_user_id], map: "chat_messages_idx_deleted_user_id")
+  @@index([is_read], map: "chat_messages_idx_is_read")
+  @@index([receiver_id], map: "chat_messages_idx_receiver_id")
+  @@index([sender_id], map: "chat_messages_idx_sender_id")
+  chat chat? @relation("chat_messages_chat_id", fields: [chat_id], references: [id])
+}
+
+/// The underlying table does not contain a valid unique identifier and can therefore currently not be handled by Prisma Client.
+model ci_sessions {
+  id         String   @db.VarChar(128)
+  ip_address String   @db.VarChar(45)
+  timestamp  DateTime @default(now()) @db.Timestamp(0)
+  data       Bytes    
+
+  @@index([timestamp], map: "ci_sessions_ci_sessions_timestamp")
+  @@index([id], map: "ci_sessions_idx_session_id")
+  @@ignore
+}
+
+model comments {
+  id         Int       @id @default(autoincrement())
+  parent_id  Int?      @default(0)
+  product_id BigInt?
+  user_id    Int?
+  email      String?   @db.VarChar(255)
+  name       String?   @db.VarChar(255)
+  comment    String?   @db.VarChar(5000)
+  ip_address String?   @db.VarChar(50)
+  status     Boolean?  @default(true)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([parent_id], map: "comments_idx_parent_id")
+  @@index([product_id], map: "comments_idx_product_id")
+  @@index([status], map: "comments_idx_status")
+  @@index([user_id], map: "comments_idx_user_id")
+}
+
+model contacts {
+  id         Int       @id @default(autoincrement())
+  name       String?   @db.VarChar(255)
+  email      String?   @db.VarChar(255)
+  message    String?   @db.VarChar(5000)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model coupon_products {
+  id         Int    @id @default(autoincrement())
+  coupon_id  Int
+  product_id BigInt
+
+  @@index([coupon_id], map: "coupon_products_idx_coupon_id")
+  @@index([product_id], map: "coupon_products_idx_product_id")
+}
+
+model coupons {
+  id                   Int       @id @default(autoincrement())
+  seller_id            Int?
+  coupon_code          String?   @db.VarChar(50)
+  discount_rate        Int?      @db.SmallInt
+  coupon_count         Int?
+  minimum_order_amount BigInt?
+  currency             String?   @db.VarChar(20)
+  usage_type           String?   @default("single") @db.VarChar(20)
+  category_ids         String?   @db.Text
+  expiry_date          DateTime? @db.Timestamp(0)
+  is_public            Boolean?  @default(true)
+  created_at           DateTime? @db.Timestamp(0)
+}
+
+model coupons_used {
+  id          Int      @id @default(autoincrement())
+  order_id    Int?
+  user_id     Int?
+  coupon_code String?  @db.VarChar(255)
+  created_at  DateTime @default(now()) @db.Timestamp(0)
+}
+
+model currencies {
+  id                 Int      @id @default(autoincrement())
+  code               String?  @db.VarChar(10)
+  name               String?  @db.VarChar(100)
+  symbol             String?  @db.VarChar(10)
+  currency_format    String?  @default("us") @db.VarChar(30)
+  symbol_direction   String?  @default("left") @db.VarChar(30)
+  space_money_symbol Boolean? @default(false)
+  exchange_rate      Float?   @default(1)
+  status             Boolean? @default(false)
+}
+
+model custom_fields {
+  id                 Int      @id @default(autoincrement())
+  name_array         String?  @db.Text
+  field_type         String?  @db.VarChar(20)
+  row_width          String?  @default("half") @db.VarChar(20)
+  is_required        Boolean? @default(false)
+  status             Boolean? @default(true)
+  field_order        Int?     @default(1)
+  is_product_filter  Boolean? @default(false)
+  product_filter_key String?  @db.VarChar(255)
+  sort_options       String?  @default("alphabetically") @db.VarChar(30)
+  where_to_display   Int?     @default(2) @db.SmallInt
+
+  @@index([field_order], map: "custom_fields_idx_field_order")
+  @@index([is_product_filter], map: "custom_fields_idx_is_product_filter")
+  @@index([status], map: "custom_fields_idx_status")
+  @@index([where_to_display], map: "custom_fields_idx_where_to_display")
+  options custom_fields_options[] @relation("custom_fields_options_field_id")
+}
+
+model custom_fields_category {
+  id          Int  @id @default(autoincrement())
+  category_id Int?
+  field_id    Int?
+
+  @@index([category_id], map: "custom_fields_category_idx_category_id")
+  @@index([field_id], map: "custom_fields_category_idx_field_id")
+}
+
+model custom_fields_options {
+  id         Int     @id @default(autoincrement())
+  field_id   Int?
+  option_key String? @db.VarChar(500)
+  name_data  String? @db.Text
+
+  @@index([field_id], map: "custom_fields_options_idx_field_id")
+  @@index([option_key], map: "custom_fields_options_idx_option_key")
+  field custom_fields? @relation("custom_fields_options_field_id", fields: [field_id], references: [id])
+}
+
+model custom_fields_product {
+  id                 Int     @id @default(autoincrement())
+  field_id           Int?
+  product_id         BigInt?
+  product_filter_key String? @db.VarChar(255)
+  field_value        String? @db.VarChar(1000)
+  selected_option_id Int?
+
+  @@index([field_id], map: "custom_fields_product_idx_field_id")
+  @@index([product_filter_key], map: "custom_fields_product_idx_product_filter_key")
+  @@index([product_id], map: "custom_fields_product_idx_product_id")
+  @@index([selected_option_id], map: "custom_fields_product_idx_selected_option_id")
+  product products? @relation("custom_fields_product_product_id", fields: [product_id], references: [id])
+}
+
+model digital_files {
+  id         Int       @id @default(autoincrement())
+  product_id BigInt?
+  user_id    Int?
+  file_name  String?   @db.VarChar(255)
+  storage    String?   @default("local") @db.VarChar(20)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([product_id], map: "digital_files_idx_product_id")
+  @@index([user_id], map: "digital_files_idx_user_id")
+}
+
+model digital_sales {
+  id            Int      @id @default(autoincrement())
+  order_id      Int
+  product_id    BigInt
+  product_title String?  @db.VarChar(500)
+  seller_id     Int
+  buyer_id      Int
+  license_key   String?  @db.VarChar(255)
+  purchase_code String   @db.VarChar(100)
+  currency      String   @default("BRL") @db.VarChar(20)
+  price         BigInt
+  purchase_date DateTime @default(now()) @db.Timestamp(0)
+
+  @@index([buyer_id], map: "digital_sales_idx_buyer_id")
+  @@index([order_id], map: "digital_sales_idx_order_id")
+  @@index([product_id], map: "digital_sales_idx_product_id")
+  @@index([seller_id], map: "digital_sales_idx_seller_id")
+}
+
+model earnings {
+  id                        Int       @id @default(autoincrement())
+  order_number              BigInt?
+  order_product_id          Int?
+  user_id                   Int?
+  sale_amount               BigInt?
+  vat_rate                  Float?
+  vat_amount                BigInt?
+  commission_rate           Int?      @db.SmallInt
+  commission                BigInt?
+  coupon_discount           BigInt?
+  shipping_cost             BigInt?
+  earned_amount             BigInt?
+  affiliate_commission      BigInt?   @default(0)
+  affiliate_commission_rate Float?    @default(0)
+  affiliate_discount        BigInt?   @default(0)
+  affiliate_discount_rate   Float?    @default(0)
+  currency                  String?   @default("BRL") @db.VarChar(20)
+  exchange_rate             Float?    @default(1)
+  is_refunded               Boolean?  @default(false)
+  created_at                DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([user_id], map: "earnings_idx_user_id")
+}
+
+model email_queue {
+  id             Int       @id @default(autoincrement())
+  email_type     String?   @db.VarChar(50)
+  email_address  String?   @db.VarChar(255)
+  email_subject  String?   @db.VarChar(255)
+  email_data     String?   @db.Text
+  email_priority Int?      @default(2) @db.SmallInt
+  template_path  String?   @db.VarChar(255)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+  attempts       Int?      @default(0) @db.SmallInt
+  available_at   BigInt?   @default(0) 
+  last_error     String?   @db.VarChar(32)
+}
+
+model erp_categories {
+  id              Int  @id @default(autoincrement())
+  erp_id          Int?
+  erp_category_id Int?
+  category_id     Int?
+
+  @@index([category_id], map: "erp_categories_idx_category_id")
+  @@index([erp_category_id], map: "erp_categories_idx_erp_category_id")
+  @@index([erp_id], map: "erp_categories_idx_erp_id")
+}
+
+model erp_settings {
+  id            Int       @id @default(autoincrement())
+  user_id       Int?
+  erp           String?   @db.VarChar(50)
+  client_secret String?   @db.VarChar(100)
+  client_id     String?   @db.VarChar(100)
+  token_type    String?   @default("Bearer") @db.VarChar(50)
+  access_token  String?   @db.VarChar(255)
+  refresh_token String?   @db.VarChar(255)
+  expires_in    Int
+  expires_at    DateTime? @db.Timestamp(0)
+  created_at    DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([user_id], map: "erp_settings_idx_user_id")
+}
+
+model followers {
+  id           Int  @id @default(autoincrement())
+  following_id Int?
+  follower_id  Int?
+
+  @@index([follower_id], map: "followers_idx_follower_id")
+  @@index([following_id], map: "followers_idx_following_id")
+}
+
+model fonts {
+  id             Int      @id @default(autoincrement())
+  font_name      String?  @db.VarChar(255)
+  font_key       String?  @db.VarChar(255)
+  font_url       String?  @db.VarChar(2000)
+  font_family    String?  @db.VarChar(500)
+  font_source    String?  @default("google") @db.VarChar(50)
+  has_local_file Boolean? @default(false)
+  is_default     Boolean? @default(false)
+}
+
+model general_settings {
+  id                              Int       @id @default(autoincrement())
+  physical_products_system        Boolean?  @default(true)
+  digital_products_system         Boolean?  @default(true)
+  marketplace_system              Boolean?  @default(true)
+  classified_ads_system           Boolean?  @default(true)
+  bidding_system                  Boolean?  @default(true)
+  selling_license_keys_system     Boolean?  @default(true)
+  multi_vendor_system             Boolean?  @default(true)
+  membership_plans_system         Boolean?  @default(false)
+  site_lang                       Int?      @default(2) @db.SmallInt
+  timezone                        String?   @default("America/Sao_Paulo") @db.VarChar(100)
+  application_name                String?   @db.VarChar(255)
+  selected_navigation             Int?      @default(1) @db.SmallInt
+  fea_categories_design           String?   @default("round_boxes") @db.VarChar(30)
+  menu_limit                      Int?      @default(8) @db.SmallInt
+  recaptcha_site_key              String?   @db.VarChar(500)
+  recaptcha_secret_key            String?   @db.VarChar(500)
+  recaptcha_lang                  String?   @db.VarChar(30)
+  custom_header_codes             String?   @db.Text
+  custom_footer_codes             String?   @db.Text
+  mail_service                    String?   @default("swift") @db.VarChar(100)
+  mail_protocol                   String?   @default("smtp") @db.VarChar(20)
+  mail_encryption                 String?   @default("tls") @db.VarChar(100)
+  mail_host                       String?   @db.VarChar(255)
+  mail_port                       String?   @db.VarChar(20)
+  mail_username                   String?   @db.VarChar(255)
+  mail_password                   String?   @db.VarChar(255)
+  mail_title                      String?   @db.VarChar(255)
+  mail_reply_to                   String?   @default("noreply@domain.com ") @db.VarChar(255)
+  mailjet_api_key                 String?   @db.VarChar(255)
+  mailjet_secret_key              String?   @db.VarChar(255)
+  mailjet_email_address           String?   @db.VarChar(255)
+  email_verification              Boolean?  @default(false)
+  facebook_app_id                 String?   @db.VarChar(500)
+  facebook_app_secret             String?   @db.VarChar(500)
+  google_client_id                String?   @db.VarChar(500)
+  google_client_secret            String?   @db.VarChar(500)
+  vk_app_id                       String?   @db.VarChar(500)
+  vk_secure_key                   String?   @db.VarChar(500)
+  google_analytics                String?   @db.Text
+  promoted_products               Boolean?  @default(true)
+  multilingual_system             Boolean?  @default(true)
+  product_comments                Boolean?  @default(true)
+  comment_approval_system         Boolean?  @default(false)
+  reviews                         Boolean?  @default(true)
+  blog_comments                   Boolean?  @default(true)
+  slider_status                   Int?      @default(1) @db.SmallInt
+  slider_type                     String?   @default("full_width") @db.VarChar(30)
+  slider_effect                   String?   @default("fade") @db.VarChar(30)
+  featured_categories             Boolean?  @default(true)
+  index_promoted_products         Boolean?  @default(true)
+  index_promoted_products_count   Int?      @default(8) @db.SmallInt
+  index_latest_products           Boolean?  @default(true)
+  index_latest_products_count     Int?      @default(4) @db.SmallInt
+  index_blog_slider               Boolean?  @default(true)
+  product_link_structure          String?   @default("slug-id") @db.VarChar(20)
+  site_color                      String?   @default("default") @db.VarChar(100)
+  logo                            String?   @db.VarChar(255)
+  logo_email                      String?   @db.VarChar(255)
+  favicon                         String?   @db.VarChar(255)
+  watermark_text                  String?   @default("Martketplace4U") @db.VarChar(255)
+  watermark_font_size             Int?      @default(42) @db.SmallInt
+  watermark_vrt_alignment         String?   @default("center") @db.VarChar(20)
+  watermark_hor_alignment         String?   @default("center") @db.VarChar(20)
+  watermark_product_images        Boolean?  @default(false)
+  watermark_blog_images           Boolean?  @default(false)
+  watermark_thumbnail_images      Boolean?  @default(false)
+  facebook_comment                String?   @db.Text
+  facebook_comment_status         Boolean?  @default(false)
+  cache_system                    Boolean?
+  cache_static_system             Boolean?  @default(true)
+  refresh_cache_database_changes  Boolean?  @default(false)
+  cache_refresh_time              Int?      @default(1800)
+  rss_system                      Boolean?  @default(true)
+  approve_before_publishing       Boolean?  @default(true)
+  approve_after_editing           Boolean?  @default(false)
+  vendor_verification_system      Boolean?  @default(true)
+  email_options                   String?   @db.Text
+  mail_options_account            String?   @db.VarChar(100)
+  show_vendor_contact_information Boolean?  @default(true)
+  guest_checkout                  Boolean?  @default(false)
+  maintenance_mode_title          String?   @db.VarChar(500)
+  maintenance_mode_description    String?   @db.VarChar(2000)
+  maintenance_mode_status         Boolean?  @default(false)
+  google_adsense_code             String?   @db.VarChar(2000)
+  sort_categories                 String?   @default("category_order") @db.VarChar(30)
+  sort_parent_categories_by_order Boolean?  @default(true)
+  pwa_status                      Boolean?  @default(false)
+  pwa_logo                        String?   @db.Text
+  location_search_header          Boolean?  @default(true)
+  vendor_bulk_product_upload      Boolean?  @default(true)
+  vendors_change_shop_name        Boolean?  @default(true)
+  show_sold_products              Boolean?  @default(true)
+  newsletter_status               Boolean?  @default(true)
+  newsletter_popup                Boolean?  @default(true)
+  newsletter_image                String?   @db.VarChar(255)
+  show_customer_email_seller      Boolean?  @default(true)
+  show_customer_phone_seller      Boolean?  @default(true)
+  request_documents_vendors       Boolean?  @default(false)
+  explanation_documents_vendors   String?   @db.VarChar(500)
+  allow_free_plan_multiple_times  Boolean?  @default(false)
+  single_country_mode             Boolean?  @default(false)
+  single_country_id               Int?
+  refund_system                   Boolean?  @default(true)
+  affiliate_status                Boolean?  @default(false)
+  affiliate_type                  String?   @default("site_based") @db.VarChar(30)
+  affiliate_image                 String?   @db.VarChar(255)
+  affiliate_commission_rate       Float?    @default(0)
+  affiliate_discount_rate         Float?    @default(0)
+  auto_approve_orders             Boolean?  @default(false)
+  auto_approve_orders_days        Int?      @default(10) @db.SmallInt
+  logo_size                       String?   @default("160x60") @db.VarChar(30)
+  profile_number_of_sales         Boolean?  @default(true)
+  last_cron_update                DateTime? @db.Timestamp(0)
+  version                         String?   @default("2.5") @db.VarChar(30)
+}
+
+model homepage_banners {
+  id                Int      @id @default(autoincrement())
+  banner_url        String?  @db.VarChar(1000)
+  banner_image_path String?  @db.VarChar(255)
+  banner_order      Int      @default(1)
+  banner_width      Float?
+  banner_location   String?  @default("featured_products") @db.VarChar(100)
+  banner_autoplay   Boolean? @default(false)
+  banner_is_slider  Boolean? @default(false)
+  lang_id           Int?     @default(1)
+}
+
+model images {
+  id            Int      @id @default(autoincrement())
+  product_id    BigInt?
+  image_default String?  @db.VarChar(255)
+  image_big     String?  @db.VarChar(255)
+  image_small   String?  @db.VarChar(255)
+  is_main       Boolean? @default(false)
+  storage       String?  @default("local") @db.VarChar(20)
+
+  @@index([is_main], map: "images_idx_is_main")
+  @@index([product_id], map: "images_idx_product_id")
+  product products? @relation("images_product_id", fields: [product_id], references: [id])
+}
+
+model images_file_manager {
+  id         Int     @id @default(autoincrement())
+  image_path String? @db.VarChar(255)
+  storage    String? @default("local") @db.VarChar(20)
+  user_id    Int?
+
+  @@index([user_id], map: "images_file_manager_idx_user_id")
+}
+
+model images_variation {
+  id                  Int      @id @default(autoincrement())
+  product_id          BigInt?
+  variation_option_id Int?     @default(0)
+  image_default       String?  @db.VarChar(255)
+  image_big           String?  @db.VarChar(255)
+  image_small         String?  @db.VarChar(255)
+  is_main             Boolean? @default(false)
+  storage             String?  @default("local") @db.VarChar(20)
+
+  @@index([is_main], map: "images_variation_idx_is_main")
+  @@index([product_id], map: "images_variation_idx_product_id")
+  @@index([variation_option_id], map: "images_variation_idx_variation_option_id")
+}
+
+model integrations {
+  id          Int      @id @default(autoincrement())
+  name        String?  @db.VarChar(255)
+  name_key    String?  @db.VarChar(255)
+  public_key  String?  @db.VarChar(500)
+  secret_key  String?  @db.VarChar(500)
+  environment String?  @default("production") @db.VarChar(30)
+  status      Boolean? @default(false)
+}
+
+model invoices {
+  id                  Int       @id @default(autoincrement())
+  order_id            BigInt?
+  order_number        BigInt?
+  client_username     String?   @db.VarChar(255)
+  client_first_name   String?   @db.VarChar(100)
+  client_last_name    String?   @db.VarChar(100)
+  client_email        String?   @db.VarChar(255)
+  client_phone_number String?   @db.VarChar(100)
+  client_tax_number   String?   @db.VarChar(255)
+  client_address      String?   @db.VarChar(500)
+  client_country      String?   @db.VarChar(100)
+  client_state        String?   @db.VarChar(100)
+  client_city         String?   @db.VarChar(100)
+  invoice_items       String?   @db.Text
+  created_at          DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([order_id], map: "invoices_idx_order_id")
+}
+
+model knowledge_base {
+  id            Int       @id @default(autoincrement())
+  lang_id       Int?      @db.SmallInt
+  title         String?   @db.VarChar(500)
+  slug          String?   @db.VarChar(500)
+  content       String?   @db.Text
+  category_id   String?   @db.VarChar(50)
+  content_order Int?      @default(1) @db.SmallInt
+  created_at    DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model knowledge_base_categories {
+  id             Int     @id @default(autoincrement())
+  lang_id        Int?
+  name           String? @db.VarChar(255)
+  slug           String? @db.VarChar(255)
+  category_order Int?    @db.SmallInt
+}
+
+model language_translations {
+  id          Int     @id @default(autoincrement())
+  lang_id     Int?
+  label       String? @db.VarChar(255)
+  translation String? @db.VarChar(500)
+
+  @@index([lang_id], map: "language_translations_idx_lang_id")
+}
+
+model languages {
+  id               Int     @id @default(autoincrement())
+  name             String  @db.VarChar(255)
+  short_form       String  @db.VarChar(20)
+  language_code    String  @db.VarChar(20)
+  text_direction   String  @db.VarChar(10)
+  status           Boolean @default(true)
+  language_order   Int     @default(1) @db.SmallInt
+  text_editor_lang String? @default("en") @db.VarChar(10)
+  flag_path        String? @db.VarChar(255)
+}
+
+model location_cities {
+  id         Int    @id @default(autoincrement())
+  name       String @db.VarChar(200)
+  country_id Int
+  state_id   Int
+
+  @@index([country_id], map: "location_cities_idx_country_id")
+  @@index([state_id], map: "location_cities_idx_state_id")
+  state location_states? @relation("location_cities_state_id", fields: [state_id], references: [id])
+}
+
+model location_countries {
+  id             Int     @id @default(autoincrement())
+  name           String  @db.VarChar(100)
+  continent_code String? @db.VarChar(10)
+  status         Boolean @default(true)
+
+  @@index([status], map: "location_countries_idx_status")
+}
+
+model location_states {
+  id         Int    @id @default(autoincrement())
+  name       String @db.VarChar(200)
+  country_id Int    @db.SmallInt
+
+  @@index([country_id], map: "location_states_idx_country_id")
+  cities location_cities[] @relation("location_cities_state_id")
+}
+
+model media {
+  id         Int     @id @default(autoincrement())
+  product_id BigInt?
+  media_type String? @db.VarChar(20)
+  file_name  String? @db.VarChar(255)
+  storage    String? @default("local") @db.VarChar(20)
+
+  @@index([product_id], map: "media_idx_product_id")
+}
+
+model membership_plans {
+  id                         Int      @id @default(autoincrement())
+  title_array                String?  @db.Text
+  number_of_ads              Int?
+  number_of_days             Int?
+  price                      BigInt?
+  is_free                    Boolean? @default(false)
+  is_unlimited_number_of_ads Boolean? @default(false)
+  is_unlimited_time          Boolean? @default(false)
+  features_array             String?  @db.Text
+  plan_order                 Int?     @default(1) @db.SmallInt
+  is_popular                 Boolean? @default(false)
+}
+
+model membership_transactions {
+  id                Int       @id @default(autoincrement())
+  user_id           Int?
+  plan_id           Int?
+  plan_title        String?   @db.VarChar(500)
+  payment_method    String?   @db.VarChar(100)
+  payment_id        String?   @db.VarChar(255)
+  payment_amount    String?   @db.VarChar(50)
+  currency          String?   @db.VarChar(20)
+  global_taxes_data String?   @db.Text
+  payment_status    String?   @db.VarChar(50)
+  ip_address        String?   @db.VarChar(100)
+  created_at        DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model migrations {
+  id        BigInt @id @default(autoincrement()) 
+  version   String @db.VarChar(255)
+  class     String @db.VarChar(255)
+  group     String @db.VarChar(255)
+  namespace String @db.VarChar(255)
+  time      Int
+  batch     Int    
+}
+
+model order_products {
+  id                       Int       @id @default(autoincrement())
+  order_id                 BigInt
+  seller_id                Int?
+  buyer_id                 Int?
+  buyer_type               String?   @db.VarChar(20)
+  product_id               BigInt?
+  product_type             String?   @default("physical") @db.VarChar(20)
+  listing_type             String?   @db.VarChar(20)
+  product_title            String?   @db.VarChar(500)
+  product_slug             String?   @db.VarChar(500)
+  product_unit_price       BigInt?
+  product_quantity         Int?
+  product_currency         String?   @db.VarChar(20)
+  product_vat_rate         Float?    @default(0)
+  product_vat              BigInt?   @default(0)
+  product_total_price      BigInt?
+  variation_option_ids     String?   @db.VarChar(255)
+  commission_rate          Int?      @db.SmallInt
+  order_status             String?   @db.VarChar(50)
+  is_approved              Boolean?  @default(false)
+  shipping_tracking_number String?   @db.VarChar(255)
+  shipping_tracking_id     String?   @db.VarChar(255)
+  shipping_tracking_url    String?   @db.VarChar(500)
+  shipping_method          String?   @db.VarChar(255)
+  seller_shipping_cost     BigInt?
+  updated_at               DateTime? @db.Timestamp(0)
+  created_at               DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([buyer_id], map: "order_products_idx_buyer_id")
+  @@index([order_id], map: "order_products_idx_order_id")
+  @@index([order_status], map: "order_products_idx_order_status")
+  @@index([product_id], map: "order_products_idx_product_id")
+  @@index([seller_id], map: "order_products_idx_seller_id")
+  @@index([shipping_tracking_id], map: "order_products_idx_shipping_tracking_id")
+  @@index([shipping_tracking_number], map: "order_products_idx_shipping_tracking_number")
+}
+
+model order_seller_invoices {
+  id             Int       @id @default(autoincrement())
+  order_id       Int
+  seller_id      Int
+  invoice_xml    String    @db.Text
+  invoice_number String?   @db.VarChar(100)
+  invoice_series String?   @db.VarChar(20)
+  invoice_key    String?   @db.VarChar(50)
+  uploaded_at    DateTime? @db.Timestamp(0)
+  uploaded_by    Int?
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([invoice_key], map: "order_seller_invoices_idx_invoice_key")
+  @@index([order_id], map: "order_seller_invoices_idx_order_id")
+  @@index([seller_id], map: "order_seller_invoices_idx_seller_id")
+  @@index([uploaded_by], map: "order_seller_invoices_idx_uploaded_by")
+}
+
+model orders {
+  id                      Int                  @id @default(autoincrement())
+  order_number            BigInt?
+  buyer_id                Int
+  buyer_type              String?              @db.VarChar(20)
+  price_subtotal          String?              @db.VarChar(50)
+  price_vat               BigInt?              @default(0)
+  price_shipping          String?              @db.VarChar(50)
+  price_total             String?              @db.VarChar(50)
+  price_currency          String?              @db.VarChar(50)
+  coupon_code             String?              @db.VarChar(255)
+  coupon_products         String?              @db.Text
+  coupon_discount         BigInt?
+  coupon_discount_rate    Int?                 @default(0) @db.SmallInt
+  coupon_seller_id        Int?
+  status                  Boolean?             @default(false)
+  transaction_fee_rate    Float?
+  transaction_fee         BigInt?
+  global_taxes_data       String?              @db.Text
+  payment_method          String?              @db.VarChar(50)
+  payment_status          String?              @db.VarChar(50)
+  shipping                String?              @db.Text
+  shipping_data           String?              @db.Text
+  affiliate_data          String?              @db.Text
+  status_bling            orders_status_bling? @default(P)
+  updated_at              DateTime?            @db.Timestamp(0)
+  created_at              DateTime?            @default(now()) @db.Timestamp(0)
+  stock_reservation_state String?              @default("legacy") @db.VarChar(24)
+  stock_reserved_until    BigInt?              
+
+  @@index([buyer_id], map: "orders_idx_buyer_id")
+  @@index([created_at], map: "orders_idx_created_at")
+  @@index([order_number], map: "orders_idx_order_number")
+  @@index([payment_status], map: "orders_idx_payment_status")
+  @@index([status], map: "orders_idx_status")
+  @@index([stock_reservation_state, stock_reserved_until], map: "orders_idx_stock_reservation_due")
+  @@index([updated_at], map: "orders_idx_updated_at")
+}
+
+model pages {
+  id                Int       @id @default(autoincrement())
+  lang_id           Int?      @default(1)
+  title             String?   @db.VarChar(500)
+  slug              String?   @db.VarChar(500)
+  description       String?   @db.VarChar(500)
+  keywords          String?   @db.VarChar(500)
+  page_content      String?   @db.Text
+  page_order        Int?      @default(1)
+  visibility        Boolean?  @default(true)
+  title_active      Boolean?  @default(true)
+  location          String?   @default("information") @db.VarChar(50)
+  is_custom         Boolean   @default(true)
+  page_default_name String?   @db.VarChar(255)
+  created_at        DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model pages_vendor {
+  id                    Int      @id @default(autoincrement())
+  user_id               Int?
+  content_shop_policies String?  @db.Text
+  status_shop_policies  Boolean? @default(false)
+
+  @@index([user_id], map: "pages_vendor_idx_user_id")
+}
+
+model payment_gateways {
+  id                     Int      @id @default(autoincrement())
+  name                   String?  @db.VarChar(255)
+  name_key               String?  @db.VarChar(255)
+  public_key             String?  @db.VarChar(500)
+  secret_key             String?  @db.VarChar(500)
+  other_key              String?  @db.VarChar(500)
+  wallet_uuid            String?  @db.VarChar(100)
+  merchant_id            String?  @db.VarChar(100)
+  environment            String?  @default("production") @db.VarChar(30)
+  base_currency          String?  @default("all") @db.VarChar(30)
+  transaction_fee        Float?
+  pix_discount           Float?
+  tax_credit             Float?
+  status                 Boolean? @default(false)
+  logos                  String?  @db.VarChar(500)
+  asaas_escrow_days      Int?     @default(0) 
+  asaas_escrow_fee_payer Int?     @default(1) @db.SmallInt
+  asaas_payout_days      Int?     @default(15) 
+}
+
+model payment_settings {
+  id                                Int      @id @default(autoincrement())
+  default_currency                  String?  @default("BRL") @db.VarChar(30)
+  allow_all_currencies_for_classied Boolean? @default(true)
+  currency_converter                Boolean? @default(false)
+  auto_update_exchange_rates        Boolean? @default(true)
+  currency_converter_api            String?  @db.VarChar(100)
+  currency_converter_api_key        String?  @db.VarChar(255)
+  bank_transfer_enabled             Boolean? @default(false)
+  bank_transfer_accounts            String?  @db.Text
+  cash_on_delivery_enabled          Boolean? @default(true)
+  cash_on_delivery_debt_limit       BigInt?  @default(1000)
+  price_per_day                     BigInt?  @default(1)
+  price_per_month                   BigInt?  @default(3)
+  free_product_promotion            Boolean? @default(false)
+  payout_paypal_enabled             Boolean? @default(true)
+  payout_bitcoin_enabled            Boolean? @default(false)
+  payout_iban_enabled               Boolean? @default(true)
+  payout_swift_enabled              Boolean? @default(true)
+  min_payout_paypal                 BigInt?  @default(5000)
+  min_payout_bitcoin                BigInt?  @default(5000)
+  min_payout_iban                   BigInt?  @default(5000)
+  min_payout_swift                  BigInt?  @default(50000)
+  commission_rate                   Float?   @default(0)
+  vat_status                        Boolean? @default(true)
+  wallet_deposit                    Boolean? @default(true)
+  pay_with_wallet_balance           Boolean? @default(true)
+  additional_invoice_info           String?  @db.Text
+}
+
+model payments {
+  id             Int       @id @default(autoincrement())
+  payment_method String?   @db.VarChar(50)
+  payment_id     String    @db.VarChar(100)
+  user_id        Int
+  product_id     BigInt
+  currency       String?   @db.VarChar(20)
+  payment_amount String?   @db.VarChar(50)
+  payer_email    String?   @db.VarChar(100)
+  payment_status String?   @db.VarChar(50)
+  purchased_plan String?   @db.VarChar(255)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([payment_id], map: "payments_idx_payment_id")
+  @@index([product_id], map: "payments_idx_product_id")
+  @@index([user_id], map: "payments_idx_user_id")
+}
+
+model payouts {
+  id            Int       @id @default(autoincrement())
+  user_id       Int?
+  payout_method String?   @db.VarChar(100)
+  amount        BigInt?
+  currency      String?   @db.VarChar(20)
+  status        Boolean?  @default(false)
+  created_at    DateTime? @db.Timestamp(0)
+
+  @@index([user_id], map: "payouts_idx_user_id")
+}
+
+model product_details {
+  id                Int     @id @default(autoincrement())
+  product_id        BigInt?
+  lang_id           Int?    @db.SmallInt
+  title             String? @db.VarChar(500)
+  description       String? @db.Text
+  short_description String? @db.VarChar(500)
+
+  @@index([lang_id], map: "product_details_idx_lang_id")
+  @@index([product_id], map: "product_details_idx_product_id")
+  product products? @relation("product_details_product_id", fields: [product_id], references: [id])
+}
+
+model product_license_keys {
+  id          Int      @id @default(autoincrement())
+  product_id  BigInt?
+  license_key String?  @db.VarChar(500)
+  is_used     Boolean? @default(false)
+
+  @@index([is_used], map: "product_license_keys_idx_is_used")
+  @@index([product_id], map: "product_license_keys_idx_product_id")
+}
+
+model product_search_indexes {
+  id           Int     @id @default(autoincrement())
+  product_id   BigInt?
+  lang_id      Int?
+  search_index String? @db.VarChar(1000)
+
+  @@index([lang_id], map: "product_search_indexes_idx_lang_id")
+  @@index([product_id], map: "product_search_indexes_idx_product_id")
+}
+
+model product_settings {
+  id                              Int      @id @default(autoincrement())
+  marketplace_sku                 Boolean? @default(true)
+  marketplace_variations          Boolean? @default(true)
+  marketplace_shipping            Boolean? @default(true)
+  marketplace_product_location    Boolean? @default(false)
+  classified_price                Boolean? @default(true)
+  classified_price_required       Boolean? @default(true)
+  classified_product_location     Boolean? @default(false)
+  classified_external_link        Boolean? @default(true)
+  physical_demo_url               Boolean? @default(false)
+  physical_video_preview          Boolean? @default(true)
+  physical_audio_preview          Boolean? @default(true)
+  digital_demo_url                Boolean? @default(true)
+  digital_video_preview           Boolean? @default(true)
+  digital_audio_preview           Boolean? @default(true)
+  digital_external_link           Boolean? @default(true)
+  digital_allowed_file_extensions String?  @default("zip") @db.VarChar(500)
+  is_product_image_required       Boolean? @default(true)
+  image_file_format               String?  @default("JPG") @db.VarChar(30)
+  product_image_limit             Int?     @default(20) @db.SmallInt
+  brand_status                    Boolean? @default(false)
+  is_brand_optional               Boolean? @default(true)
+  brand_where_to_display          Int?     @default(2) @db.SmallInt
+  max_file_size_image             BigInt?  @default(10485760)
+  max_file_size_video             BigInt?  @default(31457280)
+  max_file_size_audio             BigInt?  @default(10485760)
+  sitemap_frequency               String?  @default("monthly") @db.VarChar(30)
+  sitemap_last_modification       String?  @default("server_response") @db.VarChar(30)
+  sitemap_priority                String?  @default("automatically") @db.VarChar(30)
+  pagination_per_page             Int?     @default(60) @db.SmallInt
+  sort_by_featured_products       Boolean? @default(true)
+}
+
+model product_tags {
+  id         Int     @id @default(autoincrement())
+  tag        String? @db.VarChar(255)
+  product_id BigInt?
+  lang_id    Int?
+
+  @@index([lang_id], map: "product_tags_idx_lang_id")
+  @@index([product_id], map: "product_tags_idx_product_id")
+  @@index([tag], map: "product_tags_idx_tag")
+  product products? @relation("product_tags_product_id", fields: [product_id], references: [id])
+}
+
+model products {
+  id                         BigInt    @id @default(autoincrement())
+  slug                       String?   @db.VarChar(500)
+  product_type               String?   @default("physical") @db.VarChar(20)
+  listing_type               String?   @default("sell_on_site") @db.VarChar(20)
+  sku                        String?   @db.VarChar(100)
+  category_id                Int?
+  price                      BigInt?
+  price_discounted           BigInt?
+  currency                   String?   @db.VarChar(20)
+  height                     Decimal?  @db.Decimal(10, 2)
+  width                      Decimal?  @db.Decimal(10, 2)
+  depth                      Decimal?  @db.Decimal(10, 2)
+  weight                     Decimal?  @db.Decimal(10, 6)
+  discount_rate              Int?      @default(0) @db.SmallInt
+  vat_rate                   Float?    @default(0)
+  user_id                    Int?      @default(1)
+  status                     Boolean   @default(false)
+  is_promoted                Boolean?  @default(false)
+  promote_start_date         DateTime? @db.Timestamp(0)
+  promote_end_date           DateTime? @db.Timestamp(0)
+  promote_plan               String?   @db.VarChar(100)
+  promote_day                Int?
+  is_special_offer           Boolean?  @default(false)
+  special_offer_date         DateTime? @db.Timestamp(0)
+  visibility                 Boolean   @default(true)
+  rating                     String?   @default("0") @db.VarChar(50)
+  pageviews                  Int?      @default(0)
+  demo_url                   String?   @db.VarChar(1000)
+  external_link              String?   @db.VarChar(1000)
+  files_included             String?   @db.VarChar(255)
+  stock                      Int?      @default(1)
+  shipping_class_id          Int?
+  shipping_delivery_time_id  Int?
+  multiple_sale              Boolean?  @default(true)
+  digital_file_download_link String?   @db.VarChar(500)
+  country_id                 Int?      @default(0)
+  state_id                   Int?      @default(0)
+  city_id                    Int?      @default(0)
+  address                    String?   @db.VarChar(500)
+  zip_code                   String?   @db.VarChar(50)
+  brand_id                   Int?      @default(0)
+  is_sold                    Boolean?  @default(false)
+  is_deleted                 Boolean?  @default(false)
+  is_draft                   Boolean?  @default(false)
+  is_edited                  Boolean?  @default(false)
+  is_active                  Boolean?  @default(true)
+  is_free_product            Boolean?  @default(false)
+  is_rejected                Boolean?  @default(false)
+  reject_reason              String?   @db.VarChar(1000)
+  is_affiliate               Boolean?  @default(false)
+  updated_at                 DateTime? @db.Timestamp(0)
+  created_at                 DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([brand_id], map: "products_idx_brand_id")
+  @@index([category_id], map: "products_idx_category_id")
+  @@index([city_id], map: "products_idx_city_id")
+  @@index([country_id], map: "products_idx_country_id")
+  @@index([discount_rate], map: "products_idx_discount_rate")
+  @@index([is_active], map: "products_idx_is_active")
+  @@index([is_deleted], map: "products_idx_is_deleted")
+  @@index([is_draft], map: "products_idx_is_draft")
+  @@index([is_edited], map: "products_idx_is_edited")
+  @@index([is_promoted], map: "products_idx_is_promoted")
+  @@index([is_sold], map: "products_idx_is_sold")
+  @@index([is_special_offer], map: "products_idx_is_special_offer")
+  @@index([price], map: "products_idx_price")
+  @@index([price_discounted], map: "products_idx_price_discounted")
+  @@index([rating], map: "products_idx_rating")
+  @@index([sku], map: "products_idx_sku")
+  @@index([slug], map: "products_idx_slug")
+  @@index([state_id], map: "products_idx_state_id")
+  @@index([status], map: "products_idx_status")
+  @@index([user_id], map: "products_idx_user_id")
+  @@index([visibility], map: "products_idx_visibility")
+  seller users? @relation("products_user_id", fields: [user_id], references: [id])
+  category categories? @relation("products_category_id", fields: [category_id], references: [id])
+  brand brands? @relation("products_brand_id", fields: [brand_id], references: [id])
+  details product_details[] @relation("product_details_product_id")
+  images images[] @relation("images_product_id")
+  variations variations[] @relation("variations_product_id")
+  tags product_tags[] @relation("product_tags_product_id")
+  custom_values custom_fields_product[] @relation("custom_fields_product_product_id")
+}
+
+model promoted_transactions {
+  id                Int       @id @default(autoincrement())
+  payment_method    String?   @db.VarChar(100)
+  payment_id        String?   @db.VarChar(255)
+  user_id           Int?
+  product_id        BigInt?
+  currency          String?   @db.VarChar(20)
+  payment_amount    String?   @db.VarChar(50)
+  payment_status    String?   @db.VarChar(50)
+  purchased_plan    String?   @db.VarChar(255)
+  day_count         Int?
+  global_taxes_data String?   @db.Text
+  ip_address        String?   @db.VarChar(100)
+  created_at        DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model quote_requests {
+  id                   Int       @id @default(autoincrement())
+  product_id           BigInt?
+  product_title        String?   @db.VarChar(500)
+  product_quantity     Int?      @default(1) 
+  seller_id            Int?
+  buyer_id             Int?
+  status               String?   @default("pending") @db.VarChar(20)
+  price_offered        BigInt?
+  price_currency       String?   @db.VarChar(20)
+  is_buyer_deleted     Boolean?  @default(false)
+  is_seller_deleted    Boolean?  @default(false)
+  variation_option_ids String?   @db.VarChar(255)
+  updated_at           DateTime? @db.Timestamp(0)
+  created_at           DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([buyer_id], map: "quote_requests_idx_buyer_id")
+  @@index([is_buyer_deleted], map: "quote_requests_idx_is_buyer_deleted")
+  @@index([is_seller_deleted], map: "quote_requests_idx_is_seller_deleted")
+  @@index([product_id], map: "quote_requests_idx_product_id")
+  @@index([seller_id], map: "quote_requests_idx_seller_id")
+}
+
+model refund_requests {
+  id               Int       @id @default(autoincrement())
+  buyer_id         Int?
+  seller_id        Int?
+  order_id         Int?
+  order_number     BigInt?
+  order_product_id BigInt?
+  status           Boolean?  @default(false)
+  is_completed     Boolean?  @default(false)
+  updated_at       DateTime? @db.Timestamp(0)
+  created_at       DateTime? @db.Timestamp(0)
+
+  @@index([buyer_id], map: "refund_requests_idx_buyer_id")
+  @@index([seller_id], map: "refund_requests_idx_seller_id")
+  messages refund_requests_messages[] @relation("refund_requests_messages_request_id")
+}
+
+model refund_requests_messages {
+  id         Int       @id @default(autoincrement())
+  request_id Int?
+  user_id    Int?
+  is_buyer   Boolean   @default(true)
+  message    String?   @db.Text
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  request refund_requests? @relation("refund_requests_messages_request_id", fields: [request_id], references: [id])
+}
+
+model reviews {
+  id         Int       @id @default(autoincrement())
+  product_id BigInt?
+  user_id    Int?
+  rating     Int?
+  review     String?   @db.VarChar(10000)
+  ip_address String?   @db.VarChar(50)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([product_id], map: "reviews_idx_product_id")
+  @@index([user_id], map: "reviews_idx_user_id")
+}
+
+model roles_permissions {
+  id             Int      @id @default(autoincrement())
+  role_name      String?  @db.Text
+  permissions    String?  @db.Text
+  is_super_admin Boolean? @default(false)
+  is_default     Boolean? @default(false)
+  is_admin       Boolean? @default(false)
+  is_vendor      Boolean? @default(false)
+  is_member      Boolean? @default(false)
+}
+
+model routes {
   id        Int     @id @default(autoincrement())
-  imageUrl  String
-  url       String?
-  location  String // promo | latest | professional | testimonials
-  width     String  @default("full") // full | half | third
-  sortOrder Int     @default(0)
+  route_key String? @db.VarChar(100)
+  route     String? @db.VarChar(100)
 }
 
-model Testimonial {
-  id        Int      @id @default(autoincrement())
-  name      String
-  title     String?
-  text      String
-  avatarUrl String?
-  createdAt DateTime @default(now())
+model settings {
+  id                        Int       @id @default(autoincrement())
+  lang_id                   Int?      @default(1)
+  site_font                 Int?      @default(19) @db.SmallInt
+  dashboard_font            Int?      @default(22) @db.SmallInt
+  site_title                String?   @db.VarChar(255)
+  homepage_title            String?   @default("Home") @db.VarChar(255)
+  site_description          String?   @db.VarChar(500)
+  keywords                  String?   @db.VarChar(500)
+  social_media_data         String?   @db.Text
+  about_footer              String?   @db.VarChar(1000)
+  contact_text              String?   @db.Text
+  contact_address           String?   @db.VarChar(500)
+  contact_email             String?   @db.VarChar(255)
+  contact_phone             String?   @db.VarChar(255)
+  copyright                 String?   @db.VarChar(500)
+  cookies_warning           Boolean?  @default(false)
+  cookies_warning_text      String?   @db.Text
+  affiliate_description     String?   @db.Text
+  affiliate_content         String?   @db.Text
+  affiliate_faq             String?   @db.Text
+  affiliate_works           String?   @db.Text
+  bulk_upload_documentation String?   @db.Text
+  created_at                DateTime? @default(now()) @db.Timestamp(0)
 }
 
-model Professional {
-  id        Int     @id @default(autoincrement())
-  name      String
-  imageUrl  String?
-  url       String?
-  sortOrder Int     @default(0)
+model shipping_addresses {
+  id           Int       @id @default(autoincrement())
+  user_id      Int?
+  title        String?   @db.VarChar(255)
+  first_name   String?   @db.VarChar(255)
+  last_name    String?   @db.VarChar(255)
+  email        String?   @db.VarChar(100)
+  phone_number String?   @db.VarChar(100)
+  number       String?   @db.VarChar(50)
+  neighborhood String?   @db.VarChar(255)
+  address_info String?   @db.VarChar(500)
+  address      String?   @db.VarChar(500)
+  uf           String?   @db.VarChar(2)
+  country_id   String?   @db.VarChar(20)
+  state_id     Int?
+  city         String?   @db.VarChar(255)
+  zip_code     String?   @db.VarChar(50)
+  address_type String?   @default("shipping") @db.VarChar(30)
+  created_at   DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([user_id], map: "shipping_addresses_idx_user_id")
 }
 
-model NewsletterSubscriber {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique
-  createdAt DateTime @default(now())
+model shipping_classes {
+  id         Int      @id @default(autoincrement())
+  name_array String?  @db.Text
+  user_id    Int?
+  status     Boolean? @default(true)
+
+  @@index([status], map: "shipping_classes_idx_status")
+  @@index([user_id], map: "shipping_classes_idx_user_id")
 }
 
-model ContactMessage {
-  id        Int      @id @default(autoincrement())
-  name      String
-  email     String
-  message   String
-  createdAt DateTime @default(now())
+model shipping_delivery_times {
+  id           Int     @id @default(autoincrement())
+  user_id      Int?
+  option_array String? @db.Text
+
+  @@index([user_id], map: "shipping_delivery_times_idx_user_id")
 }
 
-enum TicketStatus {
-  OPEN
-  ANSWERED
-  CLOSED
+model shipping_integrations {
+  id               Int       @id @default(autoincrement())
+  user_id          Int?
+  integration_name String?   @db.VarChar(255)
+  access_token     String?   @db.VarChar(1500)
+  refresh_token    String?   @db.VarChar(1500)
+  token_type       String?   @db.VarChar(50)
+  expires_in       Int?
+  token_expires_at DateTime? @db.Timestamp(0)
+  created_at       DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([user_id], map: "shipping_integrations_idx_user_id")
 }
 
-model SupportTicket {
-  id        Int           @id @default(autoincrement())
-  userId    Int?
-  email     String
-  subject   String
-  status    TicketStatus  @default(OPEN)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  replies   TicketReply[]
+model shipping_rate_tables {
+  id            Int       @id @default(autoincrement()) 
+  user_id       Int       
+  carrier       String    @db.VarChar(100)
+  service       String    @db.VarChar(100)
+  origin_zip    String    @db.Char(8)
+  valid_from    DateTime  @db.Date
+  valid_until   DateTime? @db.Date
+  is_active     Boolean   @default(false)
+  config_json   String    @db.Text
+  rates_json    String    @db.Text
+  coverage_json String    @db.Text
+  rate_count    Int       
+  source_name   String    @db.VarChar(255)
+  updated_at    DateTime  @db.Timestamp(0)
+
+  @@index([user_id, is_active], map: "shipping_rate_tables_user_id_is_active")
 }
 
-model TicketReply {
-  id        Int           @id @default(autoincrement())
-  ticketId  Int
-  fromStaff Boolean       @default(false)
-  text      String
-  createdAt DateTime      @default(now())
-  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+model shipping_zone_locations {
+  id             Int     @id @default(autoincrement())
+  zone_id        Int
+  user_id        Int?
+  continent_code String? @db.VarChar(10)
+  country_id     Int?    @default(0)
+  state_id       Int?    @default(0)
+
+  @@index([user_id], map: "shipping_zone_locations_idx_user_id")
+  @@index([zone_id], map: "shipping_zone_locations_idx_zone_id")
+  zone shipping_zones? @relation("shipping_zone_locations_zone_id", fields: [zone_id], references: [id])
 }
 
-model KnowledgeArticle {
-  id        Int      @id @default(autoincrement())
-  category  String
-  title     String
-  slug      String   @unique
-  content   String
-  createdAt DateTime @default(now())
+model shipping_zone_methods {
+  id                              Int      @id @default(autoincrement())
+  name_array                      String?  @db.Text
+  zone_id                         Int?
+  user_id                         Int?
+  method_type                     String?  @db.VarChar(100)
+  flat_rate_cost_calculation_type String?  @db.VarChar(100)
+  flat_rate_cost                  BigInt?
+  flat_rate_class_costs_array     String?  @db.Text
+  local_pickup_cost               BigInt?
+  free_shipping_min_amount        BigInt?
+  status                          Boolean? @default(true)
+
+  @@index([user_id], map: "shipping_zone_methods_idx_user_id")
+  @@index([zone_id], map: "shipping_zone_methods_idx_zone_id")
+  zone shipping_zones? @relation("shipping_zone_methods_zone_id", fields: [zone_id], references: [id])
 }
 
-// ---------- Configurações (chave-valor) ----------
+model shipping_zones {
+  id                 Int     @id @default(autoincrement())
+  name_array         String? @db.Text
+  estimated_delivery String? @db.Text
+  user_id            Int?
 
-model Setting {
-  key   String @id
-  value String
+  @@index([user_id], map: "shipping_zones_idx_user_id")
+  methods shipping_zone_methods[] @relation("shipping_zone_methods_zone_id")
+  locations shipping_zone_locations[] @relation("shipping_zone_locations_zone_id")
+}
+
+model slider {
+  id                    Int     @id @default(autoincrement())
+  lang_id               Int?    @default(1) @db.SmallInt
+  title                 String? @db.VarChar(255)
+  description           String? @db.VarChar(1000)
+  link                  String? @db.Text
+  item_order            Int?    @default(1) @db.SmallInt
+  button_text           String? @db.VarChar(255)
+  animation_title       String? @default("none") @db.VarChar(50)
+  animation_description String? @default("none") @db.VarChar(50)
+  animation_button      String? @default("none") @db.VarChar(50)
+  image                 String? @db.VarChar(255)
+  image_mobile          String? @db.VarChar(255)
+  text_color            String? @default("#ffffff") @db.VarChar(30)
+  button_color          String? @default("#222222") @db.VarChar(30)
+  button_text_color     String? @default("#ffffff") @db.VarChar(30)
+}
+
+model stock_reservations {
+  order_id      Int    
+  resource_type String @db.VarChar(24)
+  resource_id   Int    
+  quantity      Int    
+
+  @@id([order_id, resource_type, resource_id])
+}
+
+model storage_settings {
+  id         Int     @id @default(autoincrement())
+  storage    String? @default("local") @db.VarChar(255)
+  aws_key    String? @db.VarChar(255)
+  aws_secret String? @db.VarChar(255)
+  aws_bucket String? @db.VarChar(255)
+  aws_region String? @default("us-west-2") @db.VarChar(255)
+}
+
+model subscribers {
+  id         Int       @id @default(autoincrement())
+  email      String?   @db.VarChar(255)
+  token      String?   @db.VarChar(255)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model support_subtickets {
+  id               Int       @id @default(autoincrement())
+  ticket_id        Int?
+  user_id          Int?
+  message          String?   @db.Text
+  attachments      String?   @db.Text
+  is_support_reply Boolean?  @default(false)
+  storage          String?   @default("local") @db.VarChar(20)
+  created_at       DateTime? @db.Timestamp(0)
+
+  @@index([is_support_reply], map: "support_subtickets_idx_is_support_reply")
+  @@index([ticket_id], map: "support_subtickets_idx_ticket_id")
+  @@index([user_id], map: "support_subtickets_idx_user_id")
+  ticket support_tickets? @relation("support_subtickets_ticket_id", fields: [ticket_id], references: [id])
+}
+
+model support_tickets {
+  id         Int       @id @default(autoincrement())
+  user_id    Int?
+  name       String?   @db.VarChar(255)
+  email      String?   @db.VarChar(255)
+  subject    String?   @db.VarChar(500)
+  is_guest   Boolean?  @default(false)
+  status     Int?      @default(1) @db.SmallInt
+  updated_at DateTime? @db.Timestamp(0)
+  created_at DateTime? @db.Timestamp(0)
+
+  @@index([status], map: "support_tickets_idx_status")
+  @@index([user_id], map: "support_tickets_idx_user_id")
+  subtickets support_subtickets[] @relation("support_subtickets_ticket_id")
+}
+
+model taxes {
+  id               Int       @id @default(autoincrement())
+  name_data        String?   @db.Text
+  tax_rate         Float
+  is_all_countries Boolean?  @default(false)
+  country_ids      String?   @db.Text
+  state_ids        String?   @db.Text
+  product_sales    Boolean?  @default(true)
+  service_payments Boolean?  @default(true)
+  status           Boolean?  @default(true)
+  created_at       DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model transactions {
+  id             Int       @id @default(autoincrement())
+  payment_method String?   @db.VarChar(50)
+  payment_id     String?   @db.VarChar(100)
+  order_id       Int?
+  user_id        Int?
+  user_type      String?   @db.VarChar(30)
+  currency       String?   @db.VarChar(20)
+  payment_amount String?   @db.VarChar(50)
+  payment_status String?   @db.VarChar(50)
+  ip_address     String?   @db.VarChar(100)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([order_id], map: "transactions_idx_order_id")
+  @@index([payment_id], map: "transactions_idx_payment_id")
+  @@index([user_id], map: "transactions_idx_user_id")
+}
+
+model user_login_activities {
+  id         Int       @id @default(autoincrement())
+  user_id    Int?
+  ip_address String?   @db.VarChar(100)
+  user_agent String?   @db.Text
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([user_id], map: "user_login_activities_idx_user_id")
+}
+
+model users {
+  id                         Int       @id @default(autoincrement())
+  username                   String?   @db.VarChar(255)
+  slug                       String?   @db.VarChar(255)
+  email                      String?   @default("name@domain.com") @db.VarChar(255)
+  email_status               Boolean?  @default(false)
+  token                      String?   @db.VarChar(500)
+  password                   String?   @db.VarChar(255)
+  role_id                    Int?      @default(3) @db.SmallInt
+  balance                    BigInt?   @default(0)
+  number_of_sales            Int?      @default(0)
+  user_type                  String?   @default("registered") @db.VarChar(20)
+  facebook_id                String?   @db.VarChar(255)
+  google_id                  String?   @db.VarChar(255)
+  vkontakte_id               String?   @db.VarChar(255)
+  avatar                     String?   @db.VarChar(255)
+  cover_image                String?   @db.VarChar(255)
+  cover_image_type           String?   @default("full_width") @db.VarChar(30)
+  banned                     Boolean?  @default(false)
+  first_name                 String?   @db.VarChar(100)
+  last_name                  String?   @db.VarChar(100)
+  about_me                   String?   @db.VarChar(5000)
+  phone_number               String?   @db.VarChar(50)
+  country_id                 Int?
+  state_id                   Int?
+  city_id                    Int?
+  address                    String?   @db.VarChar(500)
+  zip_code                   String?   @db.VarChar(50)
+  show_email                 Boolean?  @default(false)
+  show_phone                 Boolean?  @default(false)
+  show_location              Boolean?  @default(false)
+  social_media_data          String?   @db.Text
+  last_seen                  DateTime? @db.Timestamp(0)
+  show_rss_feeds             Boolean?  @default(false)
+  send_email_new_message     Boolean?  @default(false)
+  is_active_shop_request     Boolean?  @default(false)
+  shop_request_reject_reason String?   @db.Text
+  shop_request_date          DateTime? @db.Timestamp(0)
+  vendor_documents           String?   @db.VarChar(1000)
+  is_membership_plan_expired Boolean?  @default(false)
+  is_used_free_plan          Boolean?  @default(false)
+  cash_on_delivery           Boolean?  @default(false)
+  is_fixed_vat               Boolean?  @default(false)
+  fixed_vat_rate             Float?    @default(0)
+  vat_rates_data             String?   @db.Text
+  vat_rates_data_state       String?   @db.Text
+  is_affiliate               Boolean?  @default(false)
+  vendor_affiliate_status    Boolean?  @default(false)
+  affiliate_commission_rate  Float?    @default(0)
+  affiliate_discount_rate    Float?    @default(0)
+  tax_registration_number    String?   @db.VarChar(255)
+  vacation_mode              Boolean?  @default(false)
+  vacation_message           String?   @db.Text
+  commission_debt            BigInt?
+  account_delete_req         Boolean?  @default(false)
+  account_delete_req_date    DateTime? @db.Timestamp(0)
+  created_at                 DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([banned], map: "users_idx_banned")
+  @@index([city_id], map: "users_idx_city_id")
+  @@index([country_id], map: "users_idx_country_id")
+  @@index([is_membership_plan_expired], map: "users_idx_is_membership_plan_expired")
+  @@index([state_id], map: "users_idx_state_id")
+  @@index([vacation_mode], map: "users_idx_vacation_mode")
+  products products[] @relation("products_user_id")
+}
+
+model users_membership_plans {
+  id                         Int       @id @default(autoincrement())
+  user_id                    Int?
+  plan_id                    Int?
+  plan_title                 String?   @db.VarChar(500)
+  number_of_ads              Int?
+  number_of_days             Int?
+  price                      BigInt?
+  currency                   String?   @default("BRL") @db.VarChar(20)
+  is_free                    Boolean?  @default(false)
+  is_unlimited_number_of_ads Boolean?  @default(false)
+  is_unlimited_time          Boolean?  @default(false)
+  payment_method             String?   @db.VarChar(50)
+  payment_status             String?   @db.VarChar(50)
+  plan_status                Boolean?  @default(false)
+  plan_start_date            DateTime? @db.Timestamp(0)
+  plan_end_date              DateTime? @db.Timestamp(0)
+}
+
+model users_payout_accounts {
+  id                             Int     @id @default(autoincrement())
+  user_id                        Int?
+  payout_paypal_email            String? @db.VarChar(255)
+  payout_bitcoin_address         String? @db.VarChar(500)
+  iban_full_name                 String? @db.VarChar(255)
+  iban_country_id                String? @db.VarChar(20)
+  iban_bank_name                 String? @db.VarChar(255)
+  iban_number                    String? @db.VarChar(500)
+  swift_full_name                String? @db.VarChar(255)
+  swift_address                  String? @db.VarChar(500)
+  swift_state                    String? @db.VarChar(255)
+  swift_city                     String? @db.VarChar(255)
+  swift_postcode                 String? @db.VarChar(100)
+  swift_country_id               String? @db.VarChar(20)
+  swift_bank_account_holder_name String? @db.VarChar(255)
+  swift_iban                     String? @db.VarChar(255)
+  swift_code                     String? @db.VarChar(255)
+  swift_bank_name                String? @db.VarChar(255)
+  swift_bank_branch_city         String? @db.VarChar(255)
+  swift_bank_branch_country_id   String? @db.VarChar(20)
+
+  @@index([user_id], map: "users_payout_accounts_idx_user_id")
+}
+
+model variation_options {
+  id                Int      @id @default(autoincrement())
+  variation_id      Int?
+  product_id        BigInt?  @default(0)
+  parent_id         Int?     @default(0)
+  option_names      String?  @db.Text
+  sku               String?  @db.VarChar(100)
+  stock             Int?
+  color             String?  @db.VarChar(30)
+  price             BigInt?
+  price_discounted  BigInt?
+  discount_rate     Int?     @db.SmallInt
+  is_default        Boolean? @default(false)
+  use_default_price Boolean  @default(false)
+
+  @@index([parent_id], map: "variation_options_idx_parent_id")
+  @@index([sku], map: "variation_options_idx_sku")
+  @@index([variation_id], map: "variation_options_idx_variation_id")
+  variation variations? @relation("variation_options_variation_id", fields: [variation_id], references: [id])
+}
+
+model variations {
+  id                    Int      @id @default(autoincrement())
+  product_id            BigInt?
+  user_id               Int?
+  parent_id             Int?     @default(0)
+  label_names           String?  @db.Text
+  variation_type        String?  @db.VarChar(50)
+  insert_type           String?  @default("new") @db.VarChar(10)
+  option_display_type   String?  @default("text") @db.VarChar(30)
+  show_images_on_slider Boolean? @default(false)
+  use_different_price   Boolean? @default(false)
+  is_visible            Boolean? @default(true)
+
+  @@index([is_visible], map: "variations_idx_is_visible")
+  @@index([parent_id], map: "variations_idx_parent_id")
+  @@index([product_id], map: "variations_idx_product_id")
+  @@index([user_id], map: "variations_idx_user_id")
+  product products? @relation("variations_product_id", fields: [product_id], references: [id])
+  options variation_options[] @relation("variation_options_variation_id")
+}
+
+model wallet_deposits {
+  id             Int       @id @default(autoincrement())
+  user_id        Int?
+  payment_method String?   @db.VarChar(50)
+  payment_id     String?   @db.VarChar(100)
+  deposit_amount String?   @db.VarChar(30)
+  currency       String?   @default("BRL") @db.VarChar(20)
+  payment_status Boolean?  @default(false)
+  ip_address     String?   @db.VarChar(100)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model wallet_expenses {
+  id              Int       @id @default(autoincrement())
+  user_id         Int?
+  payment_id      String?   @db.VarChar(100)
+  expense_item_id String?   @db.VarChar(30)
+  expense_type    String?   @db.VarChar(255)
+  expense_amount  BigInt?
+  expense_detail  String?   @db.VarChar(255)
+  currency        String?   @default("BRL") @db.VarChar(20)
+  created_at      DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model wishlist {
+  id         Int     @id @default(autoincrement())
+  product_id BigInt?
+  user_id    Int?
+
+  @@index([product_id], map: "wishlist_idx_product_id")
+  @@index([user_id], map: "wishlist_idx_user_id")
+}
+
+enum orders_status_bling {
+  P
+  I
+  C
 }

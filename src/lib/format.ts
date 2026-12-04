@@ -1,10 +1,27 @@
-export function brl(value: unknown) {
-  const n = typeof value === "number" ? value : Number(value ?? 0);
+/** Valores monetários são guardados em centavos (BigInt), como no banco original. */
+export function brl(cents: unknown) {
+  const n = Number(cents ?? 0) / 100;
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-export function dateBR(d: Date | string) {
-  return new Date(d).toLocaleDateString("pt-BR");
+/** "59,90" | "59.90" -> 5990 centavos */
+export function toCents(v: FormDataEntryValue | string | null | undefined): bigint | null {
+  const s = String(v ?? "").trim().replace(/\./g, (m, i, str) => (str.includes(",") ? "" : m)).replace(",", ".");
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? BigInt(Math.round(n * 100)) : null;
+}
+
+export function centsToInput(c: unknown) {
+  if (c === null || c === undefined) return "";
+  return (Number(c) / 100).toFixed(2).replace(".", ",");
+}
+
+export function dateBR(d: Date | string | null | undefined) {
+  return d ? new Date(d).toLocaleDateString("pt-BR") : "-";
+}
+export function dateTimeBR(d: Date | string | null | undefined) {
+  return d ? new Date(d).toLocaleString("pt-BR") : "-";
 }
 
 export function slugify(s: string) {
@@ -16,59 +33,46 @@ export function slugify(s: string) {
     .replace(/(^-|-$)/g, "");
 }
 
-export function productUrl(p: { slug: string; id: number }) {
-  return `/${p.slug}-${p.id}`;
-}
-
 export function discountPercent(price: unknown, discounted: unknown) {
-  const p = Number(price), d = Number(discounted);
-  if (!d || d >= p) return 0;
+  const p = Number(price ?? 0), d = Number(discounted ?? 0);
+  if (!d || !p || d >= p) return 0;
   return Math.round((1 - d / p) * 100);
 }
 
-export function effectivePrice(p: { price: unknown; priceDiscounted: unknown }) {
-  const d = Number(p.priceDiscounted);
-  return d && d < Number(p.price) ? d : Number(p.price);
+export function effectivePrice(p: { price: unknown; price_discounted: unknown }) {
+  const d = Number(p.price_discounted ?? 0);
+  const price = Number(p.price ?? 0);
+  return d && d < price ? d : price;
 }
 
-export const ORDER_STATUS: Record<string, string> = {
-  PENDING_PAYMENT: "Aguardando pagamento",
-  PROCESSING: "Em processamento",
-  SHIPPED: "Enviado",
-  COMPLETED: "Concluído",
-  CANCELLED: "Cancelado",
-  REFUNDED: "Reembolsado",
-};
+/** Status de item de pedido (order_products.order_status), iguais aos do sistema original. */
 export const ITEM_STATUS: Record<string, string> = {
-  AWAITING_PAYMENT: "Aguardando pagamento",
-  PROCESSING: "Em processamento",
-  SHIPPED: "Enviado",
-  DELIVERED: "Entregue",
-  COMPLETED: "Concluído",
-  CANCELLED: "Cancelado",
-  REFUND_REQUESTED: "Reembolso solicitado",
-  REFUNDED: "Reembolsado",
-};
-export const PAYMENT_STATUS: Record<string, string> = {
-  PENDING: "Pendente",
-  PAID: "Pago",
-  FAILED: "Falhou",
-  REFUNDED: "Reembolsado",
-};
-export const PRODUCT_STATUS: Record<string, string> = {
-  DRAFT: "Rascunho",
-  PENDING: "Pendente",
-  ACTIVE: "Ativo",
-  REJECTED: "Rejeitado",
-  DELETED: "Excluído",
+  awaiting_payment: "Aguardando pagamento",
+  payment_received: "Pagamento recebido",
+  order_processing: "Em processamento",
+  shipped: "Enviado",
+  completed: "Concluído",
+  cancelled: "Cancelado",
+  refund_approved: "Reembolso aprovado",
 };
 
-/** Converte as opções salvas ({"Cor":"Rosa"}) em texto legível. */
-export function formatOptions(options: string | null | undefined) {
-  if (!options) return "";
-  try {
-    return Object.entries(JSON.parse(options) as Record<string, string>).map(([k, v]) => `${k}: ${v}`).join(", ");
-  } catch {
-    return options;
-  }
+export const PAYMENT_STATUS: Record<string, string> = {
+  awaiting_payment: "Aguardando pagamento",
+  payment_received: "Pagamento recebido",
+  pending: "Pendente",
+  failed: "Falhou",
+  refunded: "Reembolsado",
+  cancelled: "Cancelado",
+};
+
+/** orders.status: false = em andamento, true = concluído (cancelamento via itens). */
+export function orderStatusLabel(o: { status: boolean; payment_status: string | null }, itemStatuses: string[] = []) {
+  if (itemStatuses.length && itemStatuses.every((s) => s === "cancelled")) return "Cancelado";
+  if (o.status) return "Concluído";
+  return PAYMENT_STATUS[o.payment_status ?? ""] ?? "Em andamento";
+}
+
+/** Formata "variation_option_ids" já resolvidos em texto. */
+export function joinOptions(opts: string[]) {
+  return opts.filter(Boolean).join(", ");
 }
