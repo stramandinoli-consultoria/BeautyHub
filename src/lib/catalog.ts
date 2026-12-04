@@ -102,3 +102,9 @@ export async function optionNames(ids: string | null | undefined) {
 export function productUrl(p: { slug: string | null; id: bigint | number | string }) {
   return `/${p.slug ?? p.id}`;
 }
+
+/** Páginas padrão do sistema original apontam para rotas próprias. */
+const DEFAULT_PAGES: Record<string, string> = { contact: "/contato", blog: "/blog", shops: "/lojas" };
+export function pageHref(p: { slug: string | null; page_default_name: string | null }) {
+  return (p.page_default_name && DEFAULT_PAGES[p.page_default_name]) || DEFAULT_PAGES[p.slug ?? ""] || `/${p.slug}`;
+}

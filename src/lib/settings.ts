@@ -25,5 +25,14 @@ export function mediaUrl(path: string | null | undefined, folder = "images") {
   if (!path) return null;
   if (/^https?:\/\//.test(path) || path.startsWith("/")) return path;
   const base = process.env.MEDIA_BASE_URL ?? "";
+  if (path.startsWith("uploads/")) return `${base}/${path}`;
   return `${base}/uploads/${folder}/${path}`;
+}
+
+/** Nome da marca exibido no site (o único ponto que muda em relação ao original). */
+export const SITE_NAME = process.env.SITE_NAME ?? "BeautyHub";
+
+/** Troca o nome antigo por SITE_NAME em textos vindos do banco importado. */
+export function rebrand(text: string | null | undefined) {
+  return (text ?? "").replace(/hair\s*brasil\s*shop|brasil\s*hair\s*shop/gi, SITE_NAME);
 }

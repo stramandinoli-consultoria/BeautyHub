@@ -1334,7 +1334,7 @@ model refund_requests {
   order_id         Int?
   order_number     BigInt?
   order_product_id BigInt?
-  status           Boolean?  @default(false)
+  status           Int?      @default(0) @db.SmallInt /// 0 pendente, 1 aprovado, 2 recusado
   is_completed     Boolean?  @default(false)
   updated_at       DateTime? @db.Timestamp(0)
   created_at       DateTime? @db.Timestamp(0)
