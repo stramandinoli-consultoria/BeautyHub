@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { optionNames } from "@/lib/catalog";
 import { brl, dateTimeBR, ITEM_STATUS, PAYMENT_STATUS } from "@/lib/format";
-import { parseShipping, sellerShare } from "@/lib/orders";
+import { itemCoupon, parseShipping, sellerShare } from "@/lib/orders";
 import { adminMarkPaid, deleteOrder, updateItemStatus } from "@/app/actions/orders";
 
 export default async function AdminPedido({ params }: PageProps<"/admin/pedidos/[id]">) {
@@ -43,7 +43,7 @@ export default async function AdminPedido({ params }: PageProps<"/admin/pedidos/
           <thead><tr><th>Produto</th><th>Vendedor</th><th>Preço</th><th>Qtd.</th><th>Imposto</th><th>Frete</th><th>Total</th><th>Comissão</th><th>Vendedor recebe</th><th>Status</th></tr></thead>
           <tbody>
             {items.map((i, idx) => {
-              const s = sellerShare(i);
+              const s = sellerShare(i, itemCoupon(order, i));
               return (
                 <tr key={i.id}>
                   <td>{i.product_title}{opts[idx].length > 0 && <div className="text-xs text-gray-500">{opts[idx].join(", ")}</div>}<div className="text-xs text-gray-500">{i.shipping_method}</div></td>

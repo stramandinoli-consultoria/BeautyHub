@@ -130,11 +130,19 @@ export async function markOrderPaid(orderId: number, info: { method: string; pay
   return true;
 }
 
-/** Valor que o lojista recebe por item: total - comissão + frete (igual à tabela earnings). */
-export function sellerShare(i: { product_total_price: bigint | null; product_vat: bigint | null; commission_rate: number | null; seller_shipping_cost: bigint | null }) {
-  const sale = Number(i.product_total_price ?? 0) - Number(i.product_vat ?? 0);
+/** Desconto de cupom que cabe ao item (cupom é do vendedor e vale para os produtos listados em coupon_products). */
+export function itemCoupon(order: { coupon_seller_id: number | null; coupon_products: string | null; coupon_discount_rate: number | null } | null, i: { seller_id: number | null; product_id: bigint | null; product_total_price: bigint | null; product_vat: bigint | null }) {
+  if (!order?.coupon_seller_id || order.coupon_seller_id !== i.seller_id) return 0;
+  const ids = (order.coupon_products ?? "").split(",");
+  if (!ids.includes(String(i.product_id))) return 0;
+  return Math.round(((Number(i.product_total_price ?? 0) - Number(i.product_vat ?? 0)) * (order.coupon_discount_rate ?? 0)) / 100);
+}
+
+/** Valor que o lojista recebe por item: venda - cupom - comissão + frete + imposto (igual à tabela earnings). */
+export function sellerShare(i: { product_total_price: bigint | null; product_vat: bigint | null; commission_rate: number | null; seller_shipping_cost: bigint | null }, coupon = 0) {
+  const sale = Number(i.product_total_price ?? 0) - Number(i.product_vat ?? 0) - coupon;
   const commission = Math.round((sale * Number(i.commission_rate ?? 0)) / 100);
-  return { sale, commission, shipping: Number(i.seller_shipping_cost ?? 0), earned: sale - commission + Number(i.seller_shipping_cost ?? 0) + Number(i.product_vat ?? 0) };
+  return { sale, coupon, commission, shipping: Number(i.seller_shipping_cost ?? 0), earned: sale - commission + Number(i.seller_shipping_cost ?? 0) + Number(i.product_vat ?? 0) };
 }
 
 /**
@@ -146,14 +154,14 @@ export async function completeOrderItem(itemId: number) {
   if (!item || item.order_status === "completed" || !item.seller_id) return;
   const order = await db.orders.findUnique({ where: { id: Number(item.order_id) } });
   if (!order) return;
-  const s = sellerShare(item);
+  const s = sellerShare(item, itemCoupon(order, item));
   const viaAsaas = !!(await db.asaas_payments.findFirst({ where: { order_id: order.id } }));
   await db.$transaction([
     db.order_products.update({ where: { id: itemId }, data: { order_status: "completed", is_approved: true, updated_at: new Date() } }),
     db.earnings.create({
       data: {
         order_number: order.order_number, order_product_id: itemId, user_id: item.seller_id, sale_amount: BigInt(s.sale), vat_rate: item.product_vat_rate,
-        vat_amount: item.product_vat, commission_rate: item.commission_rate, commission: BigInt(s.commission), coupon_discount: BigInt(0),
+        vat_amount: item.product_vat, commission_rate: item.commission_rate, commission: BigInt(s.commission), coupon_discount: BigInt(s.coupon),
         shipping_cost: BigInt(s.shipping), earned_amount: BigInt(s.earned), currency: "BRL", exchange_rate: 1, is_refunded: false,
       },
     }),
@@ -189,10 +197,14 @@ export async function createAsaasCharge(orderId: number, billing: BillingKey, bu
   if (!principalPayout) {
     for (const i of items) {
       const acc = accounts.find((a) => a.user_id === i.seller_id)!;
-      const s = sellerShare(i);
+      const s = sellerShare(i, itemCoupon(order, i));
       const amount = s.earned;
       splitRows.push({ order_product_id: i.id, seller_id: i.seller_id!, wallet_id: acc.wallet_id!, gross: s.sale + s.shipping, fee: s.commission, amount });
     }
+    // Desconto do PIX (dado pelo marketplace) reduz a cobrança; o split nunca pode passar do valor cobrado.
+    const sum = splitRows.reduce((a, r) => a + r.amount, 0);
+    const cap = Math.round(total * 100);
+    if (sum > cap) for (const r of splitRows) r.amount = Math.floor((r.amount * cap) / sum);
     for (const w of [...new Set(splitRows.map((r) => r.wallet_id))]) {
       const value = splitRows.filter((r) => r.wallet_id === w).reduce((a, r) => a + r.amount, 0) / 100;
       if (value > 0) split.push({ walletId: w, fixedValue: Math.round(value * 100) / 100 });
@@ -239,7 +251,8 @@ export async function scheduleAsaasPayouts(orderId: number, payoutDays: number, 
   const items = await db.order_products.findMany({ where: { order_id: BigInt(orderId) } });
   const due = BigInt(Math.floor(Date.now() / 1000) + payoutDays * 86400);
   const bySeller = new Map<number, number>();
-  for (const i of items) if (i.seller_id) bySeller.set(i.seller_id, (bySeller.get(i.seller_id) ?? 0) + sellerShare(i).earned);
+  const order = await db.orders.findUnique({ where: { id: orderId } });
+  for (const i of items) if (i.seller_id) bySeller.set(i.seller_id, (bySeller.get(i.seller_id) ?? 0) + sellerShare(i, itemCoupon(order, i)).earned);
   for (const [sellerId, amount] of bySeller) {
     const acc = await db.asaas_accounts.findFirst({ where: { user_id: sellerId, environment } });
     const ref = `repasse-${orderId}-${sellerId}`;

@@ -67,7 +67,10 @@ export async function pricedCart(lines?: CartLine[]) {
     const base = priced ?? p;
     const d = Number(base.price_discounted ?? 0), pr = Number(base.price ?? 0);
     const unit = d && d < pr ? d : pr;
-    const stock = chosen.length && chosen.some((o) => o.stock !== null) ? Math.min(...chosen.map((o) => o.stock ?? Infinity)) : p.stock ?? 0;
+    // Estoque: a opção da variação com preço próprio manda; senão, o menor estoque entre as opções escolhidas.
+    const stockOpt = chosen.filter((o) => o.variation?.use_different_price && o.stock !== null);
+    const stockFrom = stockOpt.length ? stockOpt : chosen.filter((o) => o.stock !== null);
+    const stock = stockFrom.length ? Math.min(...stockFrom.map((o) => o.stock ?? Infinity)) : p.stock ?? 0;
     out.push({
       key: `${l.p}:${l.o.join("-")}`, productId: p.id, sellerId: p.seller.id, sellerName: p.seller.username ?? "", slug: p.slug ?? String(p.id),
       title: p.details[0]?.title ?? "", image: imageUrl(p.images[0], "small"), optionIds: l.o,

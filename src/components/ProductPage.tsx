@@ -92,21 +92,24 @@ export async function ProductPage({ productId }: { productId: bigint }) {
           ) : (
             <ActionForm action={addToCart} submit={outOfStock ? "" : "Adicionar ao carrinho"} className="mt-6 space-y-3" testId="add-to-cart">
               <input type="hidden" name="product_id" value={String(p.id)} />
-              {p.variations.map((v) => (
+              {p.variations.map((v) => {
+                const stockMatters = !p.variations.some((x) => x.use_different_price) || !!v.use_different_price;
+                return (
                 <div key={v.id}>
                   <label className="label">{pickLang(v.label_names, "label")}</label>
-                  <select name={`variation${v.id}`} className="select" required defaultValue={String(v.options.find((o) => o.is_default)?.id ?? "")}>
+                  <select name={`variation${v.id}`} className="select" required defaultValue={String(v.options.find((o) => o.is_default)?.id ?? (v.options.length === 1 ? v.options[0].id : ""))}>
                     <option value="">Selecione</option>
                     {v.options.map((o) => (
-                      <option key={o.id} value={o.id} disabled={o.stock !== null && o.stock <= 0}>
+                      <option key={o.id} value={o.id} disabled={stockMatters && o.stock !== null && o.stock <= 0}>
                         {pickLang(o.option_names, "option_name")}
                         {v.use_different_price && !o.use_default_price && Number(o.price) > 0 ? ` - ${brl(Number(o.price_discounted) || o.price)}` : ""}
-                        {o.stock !== null && o.stock <= 0 ? " (esgotado)" : ""}
+                        {stockMatters && o.stock !== null && o.stock <= 0 ? " (esgotado)" : ""}
                       </option>
                     ))}
                   </select>
                 </div>
-              ))}
+              );
+              })}
               {outOfStock ? <p className="font-semibold text-red-600">Esgotado</p> : (
                 <div><label className="label">Quantidade</label><input name="product_quantity" type="number" min={1} max={p.stock ?? undefined} defaultValue={1} className="input w-32" /></div>
               )}

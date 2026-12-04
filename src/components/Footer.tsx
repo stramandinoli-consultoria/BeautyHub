@@ -16,7 +16,7 @@ export async function Footer() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 md:grid-cols-4">
         <div>
           <div className="mb-2 text-xl font-bold text-white">{SITE_NAME}</div>
-          <p className="text-gray-400">{rebrand(s?.about_footer)}</p>
+          <div className="text-gray-400" dangerouslySetInnerHTML={{ __html: rebrand(s?.about_footer) }} />
           {s?.contact_email && <p className="mt-2">{s.contact_email}</p>}
           {s?.contact_phone && <p>{s.contact_phone}</p>}
         </div>

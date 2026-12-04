@@ -20,8 +20,8 @@ export async function Header() {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-1.5">
           <nav className="flex gap-4">
             {pages.map((p) => <Link key={p.id} href={pageHref(p)} className="hover:text-white">{p.title}</Link>)}
-            <Link href="/blog" className="hover:text-white">Blog</Link>
-            <Link href="/contato" className="hover:text-white">Contato</Link>
+            {!pages.some((p) => pageHref(p) === "/blog") && <Link href="/blog" className="hover:text-white">Blog</Link>}
+            {!pages.some((p) => pageHref(p) === "/contato") && <Link href="/contato" className="hover:text-white">Contato</Link>}
             <Link href="/central-de-ajuda" className="hover:text-white">Central de Ajuda</Link>
           </nav>
           <div className="flex items-center gap-4">
@@ -68,7 +68,7 @@ export async function Header() {
               )}
             </li>
           ))}
-          <li><Link href="/marcas" className="block px-3 py-2.5 hover:bg-brand-dark">Marcas</Link></li>
+          {!menu.some((c) => c.slug.toLowerCase() === "marcas") && <li><Link href="/marcas" className="block px-3 py-2.5 hover:bg-brand-dark">Marcas</Link></li>}
           <li><Link href="/lojas" className="block px-3 py-2.5 hover:bg-brand-dark">Lojas</Link></li>
         </ul>
       </nav>

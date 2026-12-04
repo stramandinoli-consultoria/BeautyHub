@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireSeller } from "@/lib/auth";
 import { optionNames } from "@/lib/catalog";
 import { brl, dateTimeBR, ITEM_STATUS, PAYMENT_STATUS } from "@/lib/format";
-import { parseShipping, sellerShare } from "@/lib/orders";
+import { itemCoupon, parseShipping, sellerShare } from "@/lib/orders";
 import { updateItemStatus } from "@/app/actions/orders";
 
 const SELLER_STATUSES = ["order_processing", "shipped", "cancelled"];
@@ -24,7 +24,7 @@ export default async function Venda({ params }: PageProps<"/dashboard/vendas/[id
         {!paid && <p className="mt-2 rounded bg-yellow-50 p-2 text-sm">Aguardando pagamento do cliente. Não envie ainda.</p>}</div>
       <div className="card text-sm"><h2 className="mb-2 font-semibold">Entregar para</h2><p>{ship.first_name} {ship.last_name}<br />{ship.address}, {ship.number} {ship.address_info}<br />{ship.neighborhood} — {ship.city}/{ship.uf} · CEP {ship.zip_code}{cfg?.show_customer_phone_seller && <><br />{ship.phone_number}</>}{cfg?.show_customer_email_seller && <><br />{ship.email}</>}</p></div>
       <div className="card"><table className="table"><thead><tr><th>Produto</th><th>Qtd.</th><th>Total</th><th>Comissão</th><th>Você recebe</th><th>Status</th></tr></thead><tbody>
-        {items.map((i, idx) => { const s = sellerShare(i); return (
+        {items.map((i, idx) => { const s = sellerShare(i, itemCoupon(order, i)); return (
           <tr key={i.id}><td>{i.product_title}<div className="text-xs text-gray-500">{opts[idx].join(", ")} {i.shipping_method}</div></td><td>{i.product_quantity}</td><td>{brl(i.product_total_price)}</td><td>{brl(s.commission)}</td><td>{brl(s.earned)}</td>
             <td>{paid && SELLER_STATUSES.concat("payment_received").includes(i.order_status ?? "") ? (
               <form action={updateItemStatus} className="space-y-1"><input type="hidden" name="item_id" value={i.id} />
