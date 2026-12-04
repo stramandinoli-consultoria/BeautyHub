@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { login } from "@/app/actions/auth";
 import { ActionForm } from "@/components/ActionForm";
+import { SocialButtons } from "@/components/SocialButtons";
 
 export const metadata = { title: "Conecte-se" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/conecte-se">) {
-  const next = String((await searchParams).next ?? "");
+  const sp = await searchParams;
+  const next = String(sp.next ?? "");
   return (
     <div className="mx-auto my-10 max-w-md card">
       <h1 className="mb-4 text-center text-xl font-bold">Conecte-se</h1>
+      {typeof sp.erro === "string" && <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{sp.erro}</p>}
+      <SocialButtons next={next} />
       <ActionForm action={login} submit="Entrar" buttonClass="btn w-full" testId="login-form">
         <input type="hidden" name="next" value={next} />
         <div><label className="label">E-mail ou usuário</label><input name="email" required className="input" /></div>

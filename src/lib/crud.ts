@@ -203,6 +203,10 @@ export async function runRowAction(s: Screen, id: string, index: number) {
 /** Efeitos extras de algumas ações, iguais ao original. */
 async function runHook(name: string, row: any) {
   const { markOrderPaid } = await import("@/lib/orders");
+  if (name === "shop_approved" || name === "shop_rejected") {
+    const { emailShopDecision } = await import("@/lib/notify");
+    await emailShopDecision(row.id, name === "shop_approved");
+  }
   if (name === "payout_refund") await db.users.update({ where: { id: row.user_id }, data: { balance: { increment: row.amount } } });
   if (name === "bank_transfer_paid" && row.report_type === "order") await markOrderPaid(row.report_item_id, { method: "Bank Transfer" });
   if (name === "anonymize") {

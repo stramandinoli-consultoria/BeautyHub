@@ -127,6 +127,10 @@ export async function markOrderPaid(orderId: number, info: { method: string; pay
     await db.asaas_payments.updateMany({ where: { order_id: orderId }, data: { received_at: BigInt(Math.floor(Date.now() / 1000)) } });
     if (ap.principal_payout) await scheduleAsaasPayouts(orderId, ap.payout_days ?? 15, ap.environment);
   }
+  const { emailOrderPaid } = await import("@/lib/notify");
+  await emailOrderPaid(orderId);
+  const { pushOrderToErp } = await import("@/lib/erp");
+  await pushOrderToErp(orderId).catch((e) => console.error("ERP", e));
   return true;
 }
 

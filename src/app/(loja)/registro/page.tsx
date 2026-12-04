@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { register } from "@/app/actions/auth";
 import { ActionForm } from "@/components/ActionForm";
+import { SocialButtons } from "@/components/SocialButtons";
 
 export const metadata = { title: "Registro" };
 
@@ -8,6 +9,7 @@ export default function RegisterPage() {
   return (
     <div className="mx-auto my-10 max-w-md card">
       <h1 className="mb-4 text-center text-xl font-bold">Registro</h1>
+      <SocialButtons />
       <ActionForm action={register} submit="Registrar" buttonClass="btn w-full" testId="register-form">
         <div className="grid grid-cols-2 gap-3">
           <div><label className="label">Primeiro nome</label><input name="first_name" className="input" /></div>
