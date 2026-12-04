@@ -4,8 +4,6 @@ import { ProductGrid } from "@/components/ProductCard";
 import { cardInclude, publicProductWhere } from "@/lib/queries";
 import { dateBR } from "@/lib/format";
 
-export const dynamic = "force-dynamic";
-
 function Section({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
   return (
     <section className="mx-auto mt-12 max-w-7xl px-4">

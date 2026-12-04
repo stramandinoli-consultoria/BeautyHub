@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { brl, dateBR, ITEM_STATUS, ORDER_STATUS, PAYMENT_STATUS } from "@/lib/format";
+import { brl, dateBR, formatOptions, ITEM_STATUS, ORDER_STATUS, PAYMENT_STATUS } from "@/lib/format";
 import { confirmDelivery, requestRefund } from "@/app/actions/account";
 
 export default async function Pedido({ params, searchParams }: PageProps<"/pedidos/[numero]">) {
@@ -21,7 +21,7 @@ export default async function Pedido({ params, searchParams }: PageProps<"/pedid
         <tbody>
           {order.items.map((it) => (
             <tr key={it.id}>
-              <td>{it.title}{it.trackingCode && <p className="text-xs">Rastreio: {it.trackingCode}</p>}</td><td>{it.shop.name}</td><td>{it.quantity}</td><td>{brl(it.total)}</td><td>{ITEM_STATUS[it.status]}</td>
+              <td>{it.title}{it.options && <p className="text-xs text-gray-500">{formatOptions(it.options)}</p>}{it.trackingCode && <p className="text-xs">Rastreio: {it.trackingCode}</p>}</td><td>{it.shop.name}</td><td>{it.quantity}</td><td>{brl(it.total)}</td><td>{ITEM_STATUS[it.status]}</td>
               <td className="space-y-1">
                 {it.status === "SHIPPED" && <form action={confirmDelivery}><input type="hidden" name="orderItemId" value={it.id} /><button className="btn btn-sm">Confirmar recebimento</button></form>}
                 {["SHIPPED", "COMPLETED", "DELIVERED"].includes(it.status) && !it.refund && (

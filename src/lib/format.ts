@@ -62,3 +62,13 @@ export const PRODUCT_STATUS: Record<string, string> = {
   REJECTED: "Rejeitado",
   DELETED: "Excluído",
 };
+
+/** Converte as opções salvas ({"Cor":"Rosa"}) em texto legível. */
+export function formatOptions(options: string | null | undefined) {
+  if (!options) return "";
+  try {
+    return Object.entries(JSON.parse(options) as Record<string, string>).map(([k, v]) => `${k}: ${v}`).join(", ");
+  } catch {
+    return options;
+  }
+}

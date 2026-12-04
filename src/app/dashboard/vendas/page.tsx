@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { requireSeller } from "@/lib/auth";
-import { brl, dateBR, ITEM_STATUS, PAYMENT_STATUS } from "@/lib/format";
+import { brl, dateBR, formatOptions, ITEM_STATUS, PAYMENT_STATUS } from "@/lib/format";
 import { updateItemStatus } from "@/app/actions/seller";
 
 export default async function Vendas({ searchParams }: PageProps<"/dashboard/vendas">) {
@@ -28,11 +28,11 @@ export default async function Vendas({ searchParams }: PageProps<"/dashboard/ven
                 <tr key={i.id}>
                   <td>#{i.order.number}</td>
                   <td>{i.order.buyer ? `${i.order.buyer.firstName} ${i.order.buyer.lastName}` : "Convidado"}{addr && <p className="text-xs text-gray-500">{addr.city}/{addr.uf} · {addr.zipCode}</p>}</td>
-                  <td>{i.quantity}× {i.title}{i.options && <p className="text-xs text-gray-500">{i.options}</p>}</td>
+                  <td>{i.quantity}× {i.title}{i.options && <p className="text-xs text-gray-500">{formatOptions(i.options)}</p>}</td>
                   <td>{brl(i.total)}</td><td>{brl(i.sellerEarning)}</td><td>{PAYMENT_STATUS[i.order.paymentStatus]}</td><td>{ITEM_STATUS[i.status]}</td><td>{dateBR(i.order.createdAt)}</td>
                   <td>
                     {i.order.paymentStatus === "PAID" && ["PROCESSING", "AWAITING_PAYMENT"].includes(i.status) ? (
-                      <form action={updateItemStatus} className="flex flex-col gap-1">
+                      <form key={i.status} action={updateItemStatus} className="flex flex-col gap-1">
                         <input type="hidden" name="id" value={i.id} />
                         <select name="status" className="input"><option value="PROCESSING">Em processamento</option><option value="SHIPPED">Enviado</option><option value="CANCELLED">Cancelado</option></select>
                         <input name="trackingCode" placeholder="Código de rastreio" className="input" />

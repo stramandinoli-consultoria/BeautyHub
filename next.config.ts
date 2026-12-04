@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Páginas dinâmicas (banco + sessão em quase todas as telas), sem Cache Components.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {
