@@ -8,6 +8,7 @@ import { langArray, LANG_ID } from "@/lib/php";
 import { slugify, toCents } from "@/lib/format";
 import { saveImages } from "@/lib/upload";
 import type { FormState } from "@/components/ActionForm";
+import { emailNewProduct } from "@/lib/notify";
 
 async function ownerGuard(productId?: bigint) {
   const user = await getCurrentUser();
@@ -92,6 +93,7 @@ export async function saveProduct(_: FormState, fd: FormData): Promise<FormState
     const isOpt = ["single_select", "radio_button", "checkbox", "dropdown"].includes(field?.field_type ?? "");
     await db.custom_fields_product.create({ data: { field_id, product_id: saved.id, product_filter_key: field?.product_filter_key, field_value: isOpt ? "" : val, selected_option_id: isOpt ? Number(val) : 0 } });
   }
+  if (needsApproval && !asDraft) await emailNewProduct(saved.id, title);
   revalidatePath(`/${saved.slug}`);
   const base = admin && fd.get("from") === "admin" ? "/admin/produtos" : "/dashboard/produtos";
   if (!product) redirect(`${base}/${saved.id}?novo=1`);

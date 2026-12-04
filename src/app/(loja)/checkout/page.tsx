@@ -21,7 +21,7 @@ export default async function Checkout({ searchParams }: PageProps<"/checkout">)
   const addr = addresses.find((a) => String(a.id) === s("endereco")) ?? addresses[0];
   const picks: Record<string, string> = {};
   for (const k of Object.keys(sp)) if (k.startsWith("ship_")) picks[k] = s(k);
-  const co = await buildCheckout({ userId: user.id, stateId: addr?.state_id ?? null, picks, couponCode: s("cupom") || undefined });
+  const co = await buildCheckout({ userId: user.id, stateId: addr?.state_id ?? null, zipCode: addr?.zip_code, picks, couponCode: s("cupom") || undefined });
   if (!co.lines.length) redirect("/carrinho");
 
   return (
@@ -69,8 +69,8 @@ export default async function Checkout({ searchParams }: PageProps<"/checkout">)
                 <div key={g.sellerId} className="text-sm">
                   <div className="mb-1 text-gray-500">Loja <b>{g.sellerName}</b> ({g.lines.length} item(ns))</div>
                   {g.options.map((o) => (
-                    <label key={String(o.methodId)} className="flex items-center gap-2">
-                      <input type="radio" name={`ship_${g.sellerId}`} value={String(o.methodId)} defaultChecked={o === g.picked} /> {o.name} — {o.cost ? brl(o.cost) : "Grátis"}
+                    <label key={o.key} className="flex items-center gap-2">
+                      <input type="radio" name={`ship_${g.sellerId}`} value={o.key} defaultChecked={o === g.picked} /> {o.name} — {o.cost ? brl(o.cost) : "Grátis"}
                     </label>
                   ))}
                 </div>
@@ -86,7 +86,7 @@ export default async function Checkout({ searchParams }: PageProps<"/checkout">)
               <h2 className="font-semibold">3. Pagamento</h2>
               <input type="hidden" name="endereco" value={addr.id} />
               <input type="hidden" name="cupom" value={co.coupon?.code ?? ""} />
-              {co.sellers.map((g) => <input key={g.sellerId} type="hidden" name={`ship_${g.sellerId}`} value={String(g.picked.methodId)} />)}
+              {co.sellers.map((g) => <input key={g.sellerId} type="hidden" name={`ship_${g.sellerId}`} value={g.picked.key} />)}
               {!co.payments.length && <p className="text-sm text-red-600">Nenhuma forma de pagamento ativa. Configure em Admin › Configurações de pagamento.</p>}
               {co.payments.map((p, i) => (
                 <label key={p.key} className="flex items-center gap-2 text-sm">

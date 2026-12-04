@@ -9,6 +9,7 @@ import { buildCheckout } from "@/lib/checkout";
 import { createAsaasCharge, createOrder, type ShippingAddress } from "@/lib/orders";
 import { asaasErrorMessage, type BillingKey } from "@/lib/asaas";
 import type { FormState } from "@/components/ActionForm";
+import { emailOrderPlaced } from "@/lib/notify";
 
 export async function saveAddress(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser("/checkout");
@@ -36,7 +37,7 @@ export async function placeOrder(_: FormState, fd: FormData): Promise<FormState>
   if (method.startsWith("asaas_") && cpf.length !== 11 && cpf.length !== 14) return { error: "Informe um CPF ou CNPJ válido para o pagamento." };
   const picks: Record<string, string> = {};
   for (const [k, v] of fd.entries()) if (k.startsWith("ship_")) picks[k] = String(v);
-  const co = await buildCheckout({ userId: user.id, stateId: addr.state_id, picks, couponCode: String(fd.get("cupom") ?? "") || undefined });
+  const co = await buildCheckout({ userId: user.id, stateId: addr.state_id, zipCode: addr.zip_code, picks, couponCode: String(fd.get("cupom") ?? "") || undefined });
   if (!co.lines.length) return { error: "Seu carrinho está vazio." };
   if (!co.payments.some((p) => p.key === method)) return { error: "Escolha a forma de pagamento." };
   for (const l of co.lines) if (l.productType !== "digital" && l.quantity > l.stock) return { error: `Estoque insuficiente para "${l.title}".` };
@@ -51,6 +52,7 @@ export async function placeOrder(_: FormState, fd: FormData): Promise<FormState>
   const order = await createOrder({ buyer: user, lines: co.lines, shipping: co.shipping, address, paymentMethod: labels[method] ?? "Asaas", coupon: co.coupon });
   if (method === "cash_on_delivery") await db.order_products.updateMany({ where: { order_id: BigInt(order.id) }, data: { order_status: "order_processing" } });
   await writeCart([]);
+  await emailOrderPlaced(order.id);
 
   if (method.startsWith("asaas_")) {
     try {

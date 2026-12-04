@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { createSession, destroySession, hashPassword, ROLE, verifyPassword } from "@/lib/auth";
 import { slugify } from "@/lib/format";
+import { emailResetPassword, emailWelcome } from "@/lib/notify";
 
 import type { FormState } from "@/components/ActionForm";
 export type { FormState };
@@ -52,6 +53,7 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
   });
   await createSession(user.id);
   await logActivity(user.id);
+  await emailWelcome(email, username);
   redirect("/");
 }
 
@@ -67,9 +69,7 @@ export async function forgotPassword(_: FormState, fd: FormData): Promise<FormSt
   if (user) {
     const token = randomBytes(16).toString("hex");
     await db.users.update({ where: { id: user.id }, data: { token } });
-    await db.email_queue.create({
-      data: { email_type: "reset_password", email_address: email, email_subject: "Redefinição de senha", email_data: JSON.stringify({ token }), email_priority: 1, template_path: "email/reset_password", attempts: 0, available_at: BigInt(0) },
-    });
+    await emailResetPassword(email, token);
   }
   return { ok: "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha." };
 }

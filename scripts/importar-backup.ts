@@ -3,7 +3,8 @@
  * para o PostgreSQL do BeautyHub, que tem a mesma estrutura de tabelas.
  *
  * Uso:
- *   npx tsx scripts/importar-backup.ts caminho/backup.sql [--anonimizar] [--manter-segredos] [--tabelas=a,b]
+ *   npx tsx scripts/importar-backup.ts caminho/backup.sql [--anonimizar] [--manter-segredos] [--tabelas=a,b] [--comissao=40]
+ * --comissao=N      comissão do marketplace (%) gravada em payment_settings após a importação (padrão 40; --comissao=manter mantém a do backup)
  *
  * --anonimizar      troca e-mails, telefones, documentos e endereços por dados fictícios (para testes)
  * --manter-segredos mantém chaves de API e senhas de integrações (por padrão ficam vazias)
@@ -18,6 +19,7 @@ import { Client } from "pg";
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--"));
 const ANON = args.includes("--anonimizar");
+const COMMISSION = (args.find((a) => a.startsWith("--comissao=")) ?? "--comissao=40").split("=")[1];
 const KEEP_SECRETS = args.includes("--manter-segredos");
 const ONLY = args.find((a) => a.startsWith("--tabelas="))?.split("=")[1].split(",");
 const SKIP = new Set(["ci_sessions"]);
@@ -214,6 +216,10 @@ async function main() {
   for (const t of counts.keys()) {
     if (colTypes.get(t)?.has("id"))
       await pg.query(`SELECT setval(pg_get_serial_sequence('"${t}"','id'), GREATEST((SELECT COALESCE(MAX(id),0) FROM "${t}"),1))`).catch(() => null);
+  }
+  if (COMMISSION !== "manter" && counts.has("payment_settings")) {
+    await pg.query("UPDATE payment_settings SET commission_rate = $1", [Number(COMMISSION)]);
+    console.log(`Comissão do marketplace definida em ${COMMISSION}%.`);
   }
   await pg.end();
   console.log(`Importadas ${[...counts.values()].reduce((a, b) => a + b, 0)} linhas em ${counts.size} tabelas.`);

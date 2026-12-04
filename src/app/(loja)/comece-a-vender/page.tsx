@@ -6,6 +6,7 @@ import { getConfig, rebrand } from "@/lib/settings";
 import { ActionForm, type FormState } from "@/components/ActionForm";
 import { saveUpload } from "@/lib/upload";
 import { serialize } from "@/lib/php";
+import { emailShopRequest } from "@/lib/notify";
 
 export const metadata = { title: "Comece a vender" };
 
@@ -29,6 +30,7 @@ async function shopRequest(_: FormState, fd: FormData): Promise<FormState> {
       is_active_shop_request: true, shop_request_date: new Date(), shop_request_reject_reason: null, vendor_documents: docs.length ? serialize(docs) : user.vendor_documents,
     },
   });
+  await emailShopRequest(user.id);
   return { ok: "Solicitação enviada! Você será avisado quando sua loja for aprovada." };
 }
 

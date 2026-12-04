@@ -3,21 +3,24 @@ import { db } from "@/lib/db";
 import { groupBySeller, pricedCart, shippingOptions, type ShippingChoice } from "@/lib/cart";
 import { applyCoupon } from "@/lib/coupons";
 import { asaasConfig } from "@/lib/asaas";
+import { apiQuotes } from "@/lib/shipping-apis";
 
 export type PaymentOption = { key: string; label: string; note?: string };
 
 /** Cálculo do checkout (mesma conta é refeita no servidor ao confirmar o pedido). */
-export async function buildCheckout(opts: { userId: number; stateId: number | null; picks: Record<string, string>; couponCode?: string }) {
+export async function buildCheckout(opts: { userId: number; stateId: number | null; zipCode?: string | null; picks: Record<string, string>; couponCode?: string }) {
   const lines = await pricedCart();
   const groups = groupBySeller(lines);
   const shipping = new Map<number, ShippingChoice>();
   const sellers = [];
   for (const g of groups) {
     const physical = g.lines.some((l) => l.productType !== "digital");
-    let options: ShippingChoice[] = physical ? await shippingOptions(g.sellerId, opts.stateId, g.subtotal) : [{ methodId: null, name: "Produto digital", cost: 0 }];
-    // Lojista sem zonas de envio: frete combinado (no original ele usa integrações de frete próprias).
-    if (physical && !options.length) options = [{ methodId: null, name: "Frete a combinar com o vendedor", cost: 0 }];
-    const picked = options.find((o) => String(o.methodId) === opts.picks[`ship_${g.sellerId}`]) ?? options[0];
+    // Zonas de envio do lojista + cotações das integrações (Correios, SuperFrete, Melhor Envio) pelo CEP.
+    let options: ShippingChoice[] = physical
+      ? [...(await shippingOptions(g.sellerId, opts.stateId, g.subtotal)), ...(await apiQuotes(g.sellerId, opts.zipCode, g.lines))]
+      : [{ key: "digital", methodId: null, name: "Produto digital", cost: 0 }];
+    if (physical && !options.length) options = [{ key: "combinar", methodId: null, name: "Frete a combinar com o vendedor", cost: 0 }];
+    const picked = options.find((o) => o.key === opts.picks[`ship_${g.sellerId}`]) ?? options[0];
     shipping.set(g.sellerId, picked);
     sellers.push({ ...g, options, picked });
   }

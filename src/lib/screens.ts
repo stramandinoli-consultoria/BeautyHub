@@ -46,8 +46,8 @@ export const ADMIN_SCREENS: Record<string, Screen> = {
     group: "Lojas e Usuários", title: "Solicitações de abertura de loja", table: "users", where: { is_active_shop_request: true }, noCreate: true,
     list: ["id", "username", "email", "first_name", "last_name", "phone_number", "tax_registration_number", "vendor_documents", "shop_request_date"],
     actions: [
-      { label: "Aprovar", set: { role_id: 2, is_active_shop_request: false, shop_request_reject_reason: null } },
-      { label: "Rejeitar", set: { is_active_shop_request: false, shop_request_reject_reason: "Solicitação recusada pelo administrador." }, danger: true },
+      { label: "Aprovar", set: { role_id: 2, is_active_shop_request: false, shop_request_reject_reason: null }, run: "shop_approved" },
+      { label: "Rejeitar", set: { is_active_shop_request: false, shop_request_reject_reason: "Solicitação recusada pelo administrador." }, danger: true, run: "shop_rejected" },
     ],
   },
   usuarios: {
@@ -159,7 +159,6 @@ export const SELLER_SCREENS: Record<string, Screen> = {
   avaliacoes: { group: "Loja", title: "Avaliações", table: "reviews", scope: "__product_owner", list: ["id", "product_id", "user_id", "rating", "review", "created_at"], readonly: true },
   "pagamentos-destaque": { group: "Loja", title: "Pagamentos de destaque", table: "promoted_transactions", scope: "user_id", money: ["payment_amount"], readonly: true },
   "chaves-api": { group: "Integrações", title: "Chaves de API", table: "api_keys", scope: "user_id", list: ["id", "integration_name", "name", "permissions", "is_active", "last_used_at"], hide: ["user_id", "api_secret"] },
-  erp: { group: "Integrações", title: "ERP (Tiny / Bling)", table: "erp_settings", scope: "user_id", list: ["id", "erp", "client_id", "expires_at"], hide: ["user_id", "access_token", "refresh_token", "token_type", "expires_in", "expires_at"] },
   ganhos: { group: "Financeiro", title: "Ganhos", table: "earnings", scope: "user_id", list: ["order_number", "sale_amount", "commission_rate", "commission", "shipping_cost", "earned_amount", "created_at"], money: ["sale_amount", "commission", "shipping_cost", "earned_amount", "vat_amount", "coupon_discount"], readonly: true, orderBy: { id: "desc" } },
   saques: { group: "Financeiro", title: "Saques", table: "payouts", scope: "user_id", list: ["id", "payout_method", "amount", "status", "created_at"], money: ["amount"], readonly: true, orderBy: { id: "desc" } },
 };
