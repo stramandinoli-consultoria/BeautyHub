@@ -6,12 +6,12 @@ const BTN: [string, string, string?][] = [
   ["justifyLeft", "⯇"], ["justifyCenter", "≡"], ["justifyRight", "⯈"], ["justifyFull", "☰"], ["|", ""],
   ["insertOrderedList", "1."], ["insertUnorderedList", "•"], ["|", ""],
   ["formatBlock", "P", "p"], ["formatBlock", "H2", "h2"], ["formatBlock", "H3", "h3"], ["|", ""],
-  ["createLink", "🔗"], ["insertImage", "🖼"], ["removeFormat", "Tx"], ["undo", "↶"], ["redo", "↷"],
+  ["createLink", "🔗"], ["insertImage", "🖼"], ["uploadImage", "⬆🖼"], ["removeFormat", "Tx"], ["undo", "↶"], ["redo", "↷"],
 ];
 const TITLES: Record<string, string> = {
   bold: "Negrito", italic: "Itálico", underline: "Sublinhado", strikeThrough: "Tachado", justifyLeft: "Alinhar à esquerda", justifyCenter: "Centralizar",
   justifyRight: "Alinhar à direita", justifyFull: "Justificar", insertOrderedList: "Lista numerada", insertUnorderedList: "Lista com marcadores",
-  formatBlock: "Formato", createLink: "Inserir link", insertImage: "Inserir imagem (URL)", removeFormat: "Limpar formatação", undo: "Desfazer", redo: "Refazer",
+  formatBlock: "Formato", createLink: "Inserir link", insertImage: "Inserir imagem (URL)", uploadImage: "Adicionar imagem (enviar do computador)", removeFormat: "Limpar formatação", undo: "Desfazer", redo: "Refazer",
 };
 
 /** Editor de texto formatado (como o TinyMCE do painel original): barra de ferramentas, cor do texto, código-fonte HTML e tela cheia. */
@@ -21,7 +21,22 @@ export function RichText({ name, defaultValue = "", minHeight = 220 }: { name: s
   const [source, setSource] = useState(false);
   const [full, setFull] = useState(false);
   useEffect(() => { if (ref.current && !source) ref.current.innerHTML = html; }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upload = () => {
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/*";
+    input.onchange = async () => {
+      const f = input.files?.[0]; if (!f) return;
+      const fd = new FormData(); fd.append("file", f);
+      const r = await fetch("/api/upload-imagem", { method: "POST", body: fd }).then((x) => x.json()).catch(() => ({ error: "Falha no envio" }));
+      if (r.error) { alert(r.error); return; }
+      ref.current?.focus();
+      document.execCommand("insertImage", false, r.url);
+      setHtml(ref.current?.innerHTML ?? "");
+    };
+    input.click();
+  };
   const exec = (cmd: string, arg?: string) => {
+    if (cmd === "uploadImage") return upload();
     ref.current?.focus();
     if (cmd === "createLink" || cmd === "insertImage") { const u = prompt(cmd === "createLink" ? "Endereço do link (https://...)" : "Endereço da imagem (https://...)"); if (!u) return; arg = u; }
     document.execCommand(cmd, false, arg);

@@ -7,7 +7,7 @@ export const ADMIN_MENU: MenuGroup[] = [
   { title: "Início", items: [{ href: "/admin", label: "Home" }] },
   { title: "Personalize seu Marketplace", items: [
     { href: t("paginas"), label: "Páginas" }, { href: c("pagina-inicial-opcoes"), label: "Configurar Página Inicial" }, { href: t("pagina-inicial"), label: "Banners da Página Inicial" },
-    { href: t("slider"), label: "Banner principal" }, { href: c("logo-visual"), label: "Logo e visual" }, { href: c("fonte"), label: "Fonte" }, { href: t("fontes"), label: "Fontes cadastradas" },
+    { href: t("slider"), label: "Banner principal" }, { href: c("banner-principal"), label: "Configurações do banner principal" }, { href: c("logo-visual"), label: "Logo e visual" }, { href: c("fonte"), label: "Fonte" }, { href: t("fontes"), label: "Fontes cadastradas" },
     { href: c("tema"), label: "Tema" }, { href: t("blog-posts"), label: "Postagens Blog" }, { href: t("blog-categorias"), label: "Categorias Blog" },
     { href: c("preferencias-home"), label: "Preferências da Home" },
   ] },

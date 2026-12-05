@@ -126,6 +126,14 @@ export const CONFIG_PAGES: Record<string, ConfigPage> = {
       G("fea_categories_design", "Categorias em destaque", "radio", { options: [["grid_layout", "Layout em Grade"], ["round_boxes", "Caixas Redondas"]] }),
     ] }],
   },
+  "banner-principal": {
+    title: "Configurações do banner principal", group: "Personalize",
+    tabs: [{ key: "slider", label: "Configurações do banner principal", fields: [
+      on("general_settings", "slider_status", "Status"),
+      G("slider_type", "Tipo", "radio", { options: [["full_width", "Largura total"], ["boxed", "Em caixa"]] }),
+      G("slider_effect", "Efeito", "radio", { options: [["fade", "Desvanecer"], ["slide", "Deslizar"]] }),
+    ] }],
+  },
   "pagina-inicial-opcoes": {
     title: "Configurar Página Inicial", group: "Personalize",
     tabs: [{ key: "secoes", label: "Configurações", note: "Categorias em destaque e produtos por categoria são marcados na edição de cada categoria; os banners ficam em \"Banners da página inicial\".", fields: [
@@ -234,7 +242,7 @@ export const CONFIG_PAGES: Record<string, ConfigPage> = {
         on("general_settings", "affiliate_status", "Status"),
         G("affiliate_type", "Tipo de Programa", "radio", { options: [["site_based", "Baseado no marketplace (para todos os produtos)"], ["seller_based", "Baseado na loja (para produtos das lojas que aderirem)"]] }),
         G("affiliate_commission_rate", "Taxa de Comissão de Referência (%)", "number"), G("affiliate_discount_rate", "Taxa de Desconto para o Cliente (%)", "number"),
-        G("affiliate_image", "Imagem", "file", { folder: "blocks" }),
+        G("affiliate_image", "Imagem (1200x980px)", "file", { folder: "blocks" }),
       ] },
       { key: "conteudo", label: "Conteúdo da página", fields: [
         f("settings_ser", "affiliate_description.title", "Título"), f("settings_ser", "affiliate_description.description", "Descrição", "textarea"),

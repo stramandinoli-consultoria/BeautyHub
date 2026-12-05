@@ -61,7 +61,7 @@ export function serialize(v: unknown): string {
   if (typeof v === "boolean") return `b:${v ? 1 : 0};`;
   if (typeof v === "number") return Number.isInteger(v) ? `i:${v};` : `d:${v};`;
   if (typeof v === "string") return `s:${Buffer.byteLength(v, "utf8")}:"${v}";`;
-  const entries = Array.isArray(v) ? v.map((x, i) => [i, x] as const) : Object.entries(v as object);
+  const entries = Array.isArray(v) ? v.map((x, i) => [i, x] as const) : Object.entries(v as object).map(([k, x]) => [/^(0|[1-9]\d*)$/.test(k) ? Number(k) : k, x] as const);
   return `a:${entries.length}:{${entries.map(([k, x]) => serialize(k) + serialize(x)).join("")}}`;
 }
 

@@ -11,9 +11,9 @@ const MAX = 10 * 1024 * 1024;
  * Salva um arquivo no mesmo padrão de caminho do sistema original (uploads/<pasta>/<AAAAMM>/<arquivo>),
  * em public/ (armazenamento "local"). Para S3/R2, troque aqui, como no painel "Armazenamento".
  */
-export async function saveUpload(f: File, folder: string, opts: { imagesOnly?: boolean; prefix?: string } = {}) {
+export async function saveUpload(f: File, folder: string, opts: { imagesOnly?: boolean; prefix?: string; maxBytes?: number } = {}) {
   const allowed = opts.imagesOnly ? IMAGES : DOCS;
-  if (!f || !f.size || f.size > MAX || !allowed.has(f.type)) throw new Error("Arquivo inválido (tipo ou tamanho).");
+  if (!f || !f.size || f.size > (opts.maxBytes ?? MAX) || !allowed.has(f.type)) throw new Error("Arquivo inválido (tipo ou tamanho).");
   const ym = new Date().toISOString().slice(0, 7).replace("-", "");
   const ext = f.type === "application/pdf" ? "pdf" : f.type.split("/")[1].replace("jpeg", "jpg");
   const name = `${opts.prefix ?? "file"}_${randomBytes(8).toString("hex")}.${ext}`;

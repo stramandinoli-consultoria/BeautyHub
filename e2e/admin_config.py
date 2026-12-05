@@ -52,7 +52,7 @@ with sync_playwright() as p:
     page.fill("input[name=site_title]", "Título Teste E2E")
     page.fill("input[name=copyright]", "Copyright 2026 BeautyHub")
     ed = page.locator("[contenteditable=true]").first
-    ed.click(); page.keyboard.press("Control+A"); page.keyboard.type("Texto do rodapé E2E")
+    ed.click(); page.keyboard.press("Control+A"); page.keyboard.type("Texto do rodapé E2E"); page.wait_for_timeout(300)
     page.keyboard.press("Control+A"); page.keyboard.press("Control+B")
     save(page)
     ok(sql("select application_name from general_settings order by id limit 1") == "BeautyHub Teste", "salva Nome da Aplicação")

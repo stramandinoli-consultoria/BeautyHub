@@ -26,17 +26,37 @@ export type Screen = {
   scope?: string; // coluna com o id do vendedor nas telas do painel do vendedor
   help?: string;
   view?: string; // link "ver" (use {id})
+  /** Colunas de imagem: botão "Selecione a imagem" (pasta em public/uploads, tamanho indicado, miniatura gerada em outra coluna). */
+  images?: Record<string, ImageSpec>;
+  colors?: string[];
+  selects?: Record<string, [string, string][]>;
+  rich?: string[]; // editor de texto formatado
+  labels?: Record<string, string>;
+  langMaps?: string[]; // colunas no formato idioma → texto (a:1:{i:2;s:...})
+  adBanners?: boolean; // espaços publicitários: envio de banner que gera o código do anúncio
 };
+export type ImageSpec = { folder: string; size?: string; prefix?: string; thumb?: { col: string; width: number } };
+
+const ANIM = ["none", "bounce", "flash", "pulse", "rubberBand", "shake", "swing", "tada", "wobble", "jello", "heartBeat", "bounceIn", "bounceInDown", "bounceInLeft", "bounceInRight", "bounceInUp",
+  "fadeIn", "fadeInDown", "fadeInDownBig", "fadeInLeft", "fadeInLeftBig", "fadeInRight", "fadeInRightBig", "fadeInUp", "fadeInUpBig", "flip", "flipInX", "flipInY", "lightSpeedIn",
+  "rotateIn", "rotateInDownLeft", "rotateInDownRight", "rotateInUpLeft", "rotateInUpRight", "slideInUp", "slideInDown", "slideInLeft", "slideInRight", "zoomIn", "zoomInDown", "zoomInLeft", "zoomInRight", "zoomInUp"]
+  .map((a): [string, string] => [a, a]);
 
 const A = "admin";
 export const ADMIN_SCREENS: Record<string, Screen> = {
   // Personalize seu Marketplace
-  paginas: { group: "Personalize", title: "Páginas", table: "pages", list: ["id", "title", "slug", "location", "visibility", "is_custom", "page_order"], search: ["title"], langKeys: {}, defaults: { lang_id: 2, is_custom: true, visibility: true } },
-  "pagina-inicial": { group: "Personalize", title: "Configurar página inicial (banners)", table: "homepage_banners", list: ["id", "banner_image_path", "banner_url", "banner_location", "banner_order", "banner_width"], orderBy: { banner_order: "asc" }, defaults: { lang_id: 2 }, help: "Locais: featured_categories, special_offers, featured_products, professional, testimonials, categories_<id da categoria>." },
-  slider: { group: "Personalize", title: "Banner principal (slider)", table: "slider", list: ["id", "image", "title", "link", "item_order"], orderBy: { item_order: "asc" }, defaults: { lang_id: 2 } },
+  paginas: { group: "Personalize", title: "Páginas", table: "pages", list: ["id", "title", "slug", "location", "visibility", "is_custom", "page_order"], search: ["title"], langKeys: {}, defaults: { lang_id: 2, is_custom: true, visibility: true }, rich: ["page_content"] },
+  "pagina-inicial": { group: "Personalize", title: "Configurar página inicial (banners)", table: "homepage_banners", list: ["id", "banner_image_path", "banner_url", "banner_location", "banner_order", "banner_width"], orderBy: { banner_order: "asc" }, defaults: { lang_id: 2 }, help: "Locais: featured_categories, special_offers, featured_products, professional, testimonials, categories_<id da categoria>.", images: { banner_image_path: { folder: "blocks", size: "largura livre", prefix: "block" } }, labels: { banner_image_path: "Banner", banner_url: "URL", banner_order: "Pedido", banner_width: "Largura do banner (%)", banner_location: "Localização", banner_is_slider: "Mostrar como slider", banner_autoplay: "Reprodução automática", lang_id: "Linguagem" } },
+  slider: {
+    group: "Personalize", title: "Banner principal", table: "slider", list: ["id", "image", "title", "link", "item_order"], orderBy: { item_order: "asc" }, defaults: { lang_id: 2 },
+    fields: ["lang_id", "title", "description", "link", "item_order", "button_text", "text_color", "button_color", "button_text_color", "animation_title", "animation_description", "animation_button", "image", "image_mobile"],
+    labels: { lang_id: "Linguagem", item_order: "Pedido", button_text: "Botão de texto", text_color: "Cor do texto", button_color: "Cor do botao", button_text_color: "Cor do texto do botão", animation_title: "Animação: Título", animation_description: "Animação: Descrição", animation_button: "Animação: Botão", image: "Imagem (1920x600)", image_mobile: "Imagem (for mobile) (768x500)" },
+    colors: ["text_color", "button_color", "button_text_color"], selects: { animation_title: ANIM, animation_description: ANIM, animation_button: ANIM },
+    images: { image: { folder: "slider", size: "1920x600", prefix: "slider" }, image_mobile: { folder: "slider", size: "768x500", prefix: "slider" } },
+  },
   "visual": { group: "Personalize", title: "Logo e visual", table: "general_settings", single: {}, fields: ["site_color", "site_block_color", "logo", "logo_email", "favicon", "logo_size", "watermark_text", "watermark_image_large", "watermark_image_mid", "watermark_image_small", "watermark_product_images", "watermark_blog_images", "watermark_thumbnail_images"] },
   "fontes": { group: "Personalize", title: "Fontes", table: "fonts", list: ["id", "font_name", "font_family", "font_source", "is_default"] },
-  "blog-posts": { group: "Personalize", title: "Blog: posts", table: "blog_posts", list: ["id", "title", "category_id", "created_at"], search: ["title"], orderBy: { created_at: "desc" }, defaults: { lang_id: 2 }, view: "/blog/{slug}" },
+  "blog-posts": { group: "Personalize", title: "Blog: posts", table: "blog_posts", list: ["id", "title", "category_id", "created_at"], search: ["title"], orderBy: { created_at: "desc" }, defaults: { lang_id: 2 }, view: "/blog/{slug}", images: { image_default: { folder: "blog", size: "880x410", prefix: "img", thumb: { col: "image_small", width: 500 } } }, hide: ["image_small", "storage"], rich: ["content"], labels: { image_default: "Imagem principal" } },
   "blog-categorias": { group: "Personalize", title: "Blog: categorias", table: "blog_categories", list: ["id", "name", "slug", "category_order"], defaults: { lang_id: 2 } },
   "blog-comentarios": { group: "Personalize", title: "Blog: comentários", table: "blog_comments", list: ["id", "post_id", "name", "comment", "status", "created_at"], noCreate: true, tabs: [{ label: "Pendentes", where: { status: false } }, { label: "Aprovados", where: { status: true } }], actions: [{ label: "Aprovar", set: { status: true }, when: { status: false } }] },
   "preferencias-home": { group: "Personalize", title: "Preferências do site", table: "settings", single: { lang_id: 2 }, hide: ["id", "lang_id", "created_at"] },
@@ -51,6 +71,7 @@ export const ADMIN_SCREENS: Record<string, Screen> = {
     ],
   },
   usuarios: {
+    images: { avatar: { folder: "profile", size: "240x240", prefix: "avatar" }, cover_image: { folder: "profile", size: "1920x400", prefix: "cover" } }, labels: { avatar: "Avatar", cover_image: "Imagem de capa" },
     group: "Lojas e Usuários", title: "Lojas e usuários", table: "users", list: ["id", "username", "email", "role_id", "number_of_sales", "balance", "banned", "last_seen", "created_at"],
     search: ["username", "email", "first_name", "last_name"], money: ["balance", "commission_debt"], orderBy: { id: "desc" },
     tabs: [{ label: "Lojas (vendedores)", where: { role_id: 2 } }, { label: "Clientes", where: { role_id: 3 } }, { label: "Administradores", where: { role_id: 1 } }, { label: "Banidos", where: { banned: true } }],
@@ -79,7 +100,7 @@ export const ADMIN_SCREENS: Record<string, Screen> = {
   "comprovantes": { group: "Pedidos", title: "Comprovantes de transferência", table: "bank_transfers", list: ["id", "report_type", "order_number", "user_id", "payment_note", "receipt_path", "status", "created_at"], noCreate: true, actions: [{ label: "Aprovar pagamento", set: { status: "approved" }, when: { status: "pending" }, run: "bank_transfer_paid" }, { label: "Recusar", set: { status: "declined" }, when: { status: "pending" }, danger: true }] },
 
   // Produtos (listas e edição completas estão em /admin/produtos)
-  marcas: { group: "Produtos", title: "Marcas", table: "brands", list: ["id", "name", "image_path", "show_on_slider", "created_at"], search: ["name"], langKeys: { name_data: ["name"] } },
+  marcas: { group: "Produtos", title: "Marcas", table: "brands", list: ["id", "name", "image_path", "show_on_slider", "created_at"], search: ["name"], langKeys: { name_data: ["name"] }, langMaps: ["name_data"], images: { image_path: { folder: "blocks", size: "300x120", prefix: "brand" } }, labels: { image_path: "Logo da marca" } },
   "campos-personalizados": { group: "Produtos", title: "Campos personalizados", table: "custom_fields", list: ["id", "name_array", "field_type", "is_required", "is_product_filter", "field_order", "status"], langKeys: { name_array: ["name"] } },
   "campos-opcoes": { group: "Produtos", title: "Opções dos campos personalizados", table: "custom_fields_options", list: ["id", "field_id", "option_key", "name_data"], langKeys: { name_data: ["name"] } },
   "campos-categorias": { group: "Produtos", title: "Campos por categoria", table: "custom_fields_category", list: ["id", "field_id", "category_id"] },
@@ -104,7 +125,7 @@ export const ADMIN_SCREENS: Record<string, Screen> = {
   "faturas": { group: "Financeiro", title: "Faturas", table: "invoices", list: ["id", "order_number", "client_first_name", "client_last_name", "client_email", "created_at"], readonly: true, orderBy: { id: "desc" } },
 
   // Marketing
-  "espacos-anuncio": { group: "Marketing", title: "Espaços publicitários", table: "ad_spaces", list: ["id", "ad_space", "desktop_width", "desktop_height", "mobile_width", "mobile_height"] },
+  "espacos-anuncio": { group: "Marketing", title: "Espaços publicitários", table: "ad_spaces", list: ["id", "ad_space", "desktop_width", "desktop_height", "mobile_width", "mobile_height"], adBanners: true, labels: { ad_space: "Espaço publicitário", ad_code_desktop: "Código do anúncio (computador)", ad_code_mobile: "Código do anúncio (celular)" } },
   "planos-assinatura": { group: "Marketing", title: "Planos de assinatura", table: "membership_plans", list: ["id", "title_array", "number_of_ads", "number_of_days", "price", "is_free", "is_popular", "plan_order"], money: ["price"], langKeys: { title_array: ["title"], features_array: ["features"] } },
   "precos-destaque": { group: "Marketing", title: "Preços de produto em destaque", table: "payment_settings", single: {}, fields: ["price_per_day", "price_per_month", "free_product_promotion"], money: ["price_per_day", "price_per_month"] },
   afiliados: { group: "Marketing", title: "Programa de afiliados", table: "general_settings", single: {}, fields: ["affiliate_status", "affiliate_type", "affiliate_commission_rate", "affiliate_discount_rate", "affiliate_image"] },
@@ -121,7 +142,7 @@ export const ADMIN_SCREENS: Record<string, Screen> = {
   avaliacoes: { group: "Contato e SAC", title: "Avaliações", table: "reviews", list: ["id", "product_id", "user_id", "rating", "review", "ip_address", "created_at"], noCreate: true, orderBy: { id: "desc" } },
   "mensagens-chat": { group: "Contato e SAC", title: "Mensagens (chat)", table: "chat_messages", list: ["id", "chat_id", "sender_id", "receiver_id", "message", "is_read", "created_at"], readonly: true, orderBy: { id: "desc" } },
   contatos: { group: "Contato e SAC", title: "Mensagens de contato", table: "contacts", list: ["id", "name", "email", "message", "created_at"], readonly: true, orderBy: { id: "desc" } },
-  "base-conhecimento": { group: "Contato e SAC", title: "Base de conhecimento", table: "knowledge_base", list: ["id", "title", "slug", "category_id", "content_order"], defaults: { lang_id: 2 }, view: "/central-de-ajuda/{slug}" },
+  "base-conhecimento": { group: "Contato e SAC", title: "Base de conhecimento", table: "knowledge_base", list: ["id", "title", "slug", "category_id", "content_order"], defaults: { lang_id: 2 }, view: "/central-de-ajuda/{slug}", rich: ["content"] },
   "base-conhecimento-categorias": { group: "Contato e SAC", title: "Base de conhecimento: categorias", table: "knowledge_base_categories", list: ["id", "name", "slug", "category_order"], defaults: { lang_id: 2 } },
   denuncias: { group: "Contato e SAC", title: "Denúncias", table: "abuse_reports", list: ["id", "item_type", "item_id", "report_user_id", "description", "created_at"], readonly: true, orderBy: { id: "desc" } },
 
@@ -133,7 +154,7 @@ export const ADMIN_SCREENS: Record<string, Screen> = {
   "config-produtos": { group: "Configurações", title: "Configurações de produto", table: "product_settings", single: {}, hide: ["id"] },
   integracoes: { group: "Configurações", title: "Integrações (ERP)", table: "integrations" },
   "integracoes-frete": { group: "Configurações", title: "Integrações de frete dos vendedores", table: "shipping_integrations", readonly: true },
-  idiomas: { group: "Configurações", title: "Idiomas", table: "languages" },
+  idiomas: { group: "Configurações", title: "Idiomas", table: "languages", images: { flag_path: { folder: "blocks", size: "ícone da bandeira", prefix: "flag" } }, labels: { flag_path: "Ícone" } },
   moedas: { group: "Configurações", title: "Moedas", table: "currencies", list: ["id", "code", "name", "symbol", "exchange_rate", "status"] },
   paises: { group: "Configurações", title: "Países", table: "location_countries", search: ["name"] },
   estados: { group: "Configurações", title: "Estados", table: "location_states", search: ["name"] },

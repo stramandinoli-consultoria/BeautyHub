@@ -6,6 +6,7 @@ import { loadConfig, type FaqItem } from "@/lib/admin-config-store";
 import { mediaUrl } from "@/lib/settings";
 import { ActionForm } from "@/components/ActionForm";
 import { RichText } from "@/components/RichText";
+import { ImageField } from "@/components/ImageField";
 import { saveConfigAction } from "@/app/actions/config";
 
 export const dynamic = "force-dynamic";
@@ -21,13 +22,7 @@ function Input({ f, value, options, faq }: { f: Field; value: string; options?: 
     case "money": return <div className="flex max-w-xs items-center gap-2"><span className="text-sm text-gray-500">R$</span><input id={id} name={f.name} defaultValue={value} className="input" placeholder="0,00" /></div>;
     case "color": return <div className="flex items-center gap-3"><input id={id} name={f.name} type="color" defaultValue={value || "#0d1b2a"} className="h-10 w-16 cursor-pointer rounded border border-gray-300" /><span className="font-mono text-sm text-gray-500">{value}</span></div>;
     case "password": return <input id={id} name={f.name} type="password" autoComplete="new-password" placeholder={value === "__set__" ? "•••••••• (deixe em branco para manter)" : ""} className="input" />;
-    case "file": return (
-      <div className="flex flex-wrap items-center gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {value && <img src={mediaUrl(value) ?? ""} alt="" className="max-h-16 rounded border border-gray-200 bg-gray-50 p-1" />}
-        <input id={id} name={f.name} type="file" accept="image/*" className="text-sm" />
-      </div>
-    );
+    case "file": return <ImageField name={f.name} src={value ? mediaUrl(value, f.folder) : null} removable={false} />;
     case "check": return <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" name={f.name} value="1" defaultChecked={value === "1"} className="h-4 w-4 accent-brand" /> Habilitar</label>;
     case "onoff": case "radio": return (
       <div className="flex flex-wrap gap-x-6 gap-y-2">
