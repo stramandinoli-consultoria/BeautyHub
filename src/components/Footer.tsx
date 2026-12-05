@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { LANG_ID } from "@/lib/php";
 import { categoryTree, pageHref } from "@/lib/catalog";
-import { getConfig, rebrand, SITE_NAME } from "@/lib/settings";
+import { DEV_CREDIT, getConfig, rebrand, SITE_NAME } from "@/lib/settings";
 import { subscribeNewsletter } from "@/app/actions/shop";
 import { Logo } from "@/components/Logo";
 import { CardIcon, ChatIcon, FacebookIcon, InstagramIcon, PercentIcon, ShieldIcon, TiktokIcon, TruckIcon, WhatsappIcon, YoutubeIcon } from "@/components/Icons";
@@ -89,7 +89,11 @@ export async function Footer() {
         <div className="border-t border-white/10">
           <div className="container-hub flex flex-col items-center justify-between gap-2 py-5 text-xs text-white/50 md:flex-row">
             <span>{rebrand(s?.copyright) || `© ${new Date().getFullYear()} ${SITE_NAME}. Todos os direitos reservados.`}</span>
-            {(s?.contact_address || s?.contact_email) && <span>{[s?.contact_address, s?.contact_email].filter(Boolean).join(" · ")}</span>}
+            {(s?.contact_address || s?.contact_email) && <span>{[...new Set([s?.contact_address, s?.contact_email].filter(Boolean))].join(" · ")}</span>}
+            <span>
+              Desenvolvido por{" "}
+              <a href={DEV_CREDIT.url} target="_blank" rel="noopener" className="font-semibold text-white/80 underline-offset-2 transition hover:text-white hover:underline">{DEV_CREDIT.name}</a>
+            </span>
           </div>
         </div>
       </div>
