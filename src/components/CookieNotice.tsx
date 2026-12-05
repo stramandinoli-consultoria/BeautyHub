@@ -7,9 +7,11 @@ export function CookieNotice({ text }: { text: string }) {
   const [hidden, setHidden] = useState(false);
   if (accepted || hidden) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-center gap-4 bg-white p-3 text-sm text-ink shadow-[0_-2px_10px_rgba(0,0,0,0.1)]">
-      <span dangerouslySetInnerHTML={{ __html: text }} />
-      <button className="btn btn-sm" onClick={() => { localStorage.setItem("cookies-ok", "1"); setHidden(true); }}>Aceitar cookies</button>
+    <div className="fixed bottom-4 left-4 right-4 z-50 max-w-sm rounded-2xl border border-line bg-white p-5 text-sm leading-relaxed text-gray-600 shadow-card sm:right-auto">
+      <button aria-label="Fechar" onClick={() => setHidden(true)} className="absolute right-3 top-2 text-lg text-gray-400 hover:text-ink">×</button>
+      <div className="mb-1 font-display font-semibold text-ink">Aviso de Privacidade</div>
+      <div className="[&_a]:text-brand [&_a]:underline" dangerouslySetInnerHTML={{ __html: text }} />
+      <button className="btn mt-4 w-full" onClick={() => { localStorage.setItem("cookies-ok", "1"); setHidden(true); }}>Aceitar cookies</button>
     </div>
   );
 }

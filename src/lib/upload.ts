@@ -18,7 +18,7 @@ export async function saveUpload(f: File, folder: string, opts: { imagesOnly?: b
   const ext = f.type === "application/pdf" ? "pdf" : f.type.split("/")[1].replace("jpeg", "jpg");
   const name = `${opts.prefix ?? "file"}_${randomBytes(8).toString("hex")}.${ext}`;
   const rel = path.posix.join("uploads", folder, ym, name);
-  const dir = path.join(process.cwd(), "public", "uploads", folder, ym);
+  const dir = path.join(/* turbopackIgnore: true */ process.cwd(), "public", "uploads", folder, ym);
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, name), Buffer.from(await f.arrayBuffer()));
   return rel;

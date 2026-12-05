@@ -8,6 +8,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { getConfig, mediaUrl } from "@/lib/settings";
 import { ActionForm } from "@/components/ActionForm";
 import { ProductGrid } from "@/components/ProductCard";
+import { ProductGallery } from "@/components/ProductGallery";
+import { FacebookIcon, HeartIcon, WhatsappIcon } from "@/components/Icons";
 import { addComment, addReview, addToCart, reportAbuse, requestQuote, startChat, toggleWishlist } from "@/app/actions/shop";
 
 export async function ProductPage({ productId }: { productId: bigint }) {
@@ -44,39 +46,34 @@ export async function ProductPage({ productId }: { productId: bigint }) {
   const outOfStock = p.product_type !== "digital" && (p.stock ?? 0) <= 0 && !p.variations.length;
   const back = `/${p.slug}`;
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      <nav className="mb-4 text-xs text-gray-500">
-        <Link href="/">Início</Link>
-        {parent && <> / <Link href={`/${parent.slug}`}>{parent.name}</Link></>}
-        {cat && <> / <Link href={parent ? `/${parent.slug}/${cat.slug}` : `/${cat.slug}`}>{cat.name}</Link></>}
+    <div className="container-hub py-6">
+      <nav className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+        <Link href="/" className="hover:text-brand">Home</Link>
+        {parent && <><span>/</span><Link href={`/${parent.slug}`} className="hover:text-brand">{parent.name}</Link></>}
+        {cat && <><span>/</span><Link href={parent ? `/${parent.slug}/${cat.slug}` : `/${cat.slug}`} className="hover:text-brand">{cat.name}</Link></>}
+        <span>/</span><span className="line-clamp-1 text-ink">{d?.title}</span>
       </nav>
       {!visible && <p className="mb-4 rounded bg-yellow-50 p-3 text-sm text-yellow-800">Este produto não está visível na loja (aguardando aprovação, rascunho ou oculto).</p>}
-      <div className="grid gap-8 md:grid-cols-2">
+      <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr]">
+        <ProductGallery alt={d?.title ?? ""} images={p.images.map((img) => ({ big: imageUrl(img, "big") ?? "", small: imageUrl(img, "small") ?? "" }))} />
         <div>
-          <div className="aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {p.images[0] ? <img src={imageUrl(p.images[0], "big") ?? ""} alt={d?.title ?? ""} className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-gray-400">Sem imagem</div>}
-          </div>
-          {p.images.length > 1 && (
-            <div className="mt-2 grid grid-cols-5 gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {p.images.map((img) => <a key={img.id} href={imageUrl(img, "big") ?? "#"} target="_blank"><img src={imageUrl(img, "small") ?? ""} alt="" className="aspect-square w-full rounded border object-cover" /></a>)}
-            </div>
-          )}
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold" data-testid="product-title">{d?.title}</h1>
-          <div className="mt-1 flex flex-wrap gap-3 text-sm text-gray-500">
-            <span>Vendido por <Link href={`/perfil/${p.seller.slug}`} className="text-brand">{p.seller.username}</Link></span>
-            {p.brand && <span>Marca: {brandName(p.brand)}</span>}
-            {p.sku && <span>SKU: {p.sku}</span>}
-            {Number(p.rating ?? 0) > 0 && <span>★ {p.rating} ({reviews.length})</span>}
+          {p.brand && <div className="mb-1 font-display text-xs font-semibold uppercase tracking-[0.15em] text-brand">{brandName(p.brand)}</div>}
+          <h1 className="font-display text-2xl font-semibold leading-snug text-ink md:text-[28px]" data-testid="product-title">{d?.title}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
+            <span>Vendido por: <Link href={`/perfil/${p.seller.slug}`} className="font-semibold text-ink hover:text-brand">{p.seller.username}</Link></span>
+            {Number(p.rating ?? 0) > 0 && <span className="text-amber-500">{"★".repeat(Math.round(Number(p.rating)))} <span className="text-gray-500">({reviews.length})</span></span>}
             <span>{p.pageviews ?? 0} visualizações</span>
           </div>
           {p.listing_type !== "bidding" && (
-            <div className="mt-4 flex items-baseline gap-3">
-              <span className="text-3xl font-bold text-brand">{brl(off > 0 ? p.price_discounted : p.price)}</span>
-              {off > 0 && <><span className="text-gray-400 line-through">{brl(p.price)}</span><span className="badge bg-brand-light text-brand">-{off}%</span></>}
+            <div className="mt-5 rounded-2xl bg-soft p-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-display text-3xl font-bold text-ink">{brl(off > 0 ? p.price_discounted : p.price)}</span>
+                {off > 0 && <><span className="text-gray-400 line-through">{brl(p.price)}</span><span className="rounded-md bg-sale px-2 py-0.5 text-xs font-bold text-white">-{off}%</span></>}
+              </div>
+              <dl className="mt-3 grid grid-cols-[90px_1fr] gap-y-1 text-sm">
+                {p.product_type !== "digital" && <><dt className="text-gray-500">Status</dt><dd className={outOfStock ? "font-semibold text-sale" : "font-semibold text-emerald-600"}>{outOfStock ? "Esgotado" : "Em estoque"}</dd></>}
+                {p.sku && <><dt className="text-gray-500">SKU</dt><dd>{p.sku}</dd></>}
+              </dl>
             </div>
           )}
           {d?.short_description && <p className="mt-3 text-sm text-gray-700">{d.short_description}</p>}
@@ -90,7 +87,7 @@ export async function ProductPage({ productId }: { productId: bigint }) {
           ) : p.listing_type === "ordinary_listing" ? (
             p.external_link && <a href={p.external_link} className="btn mt-6">Comprar no site do vendedor</a>
           ) : (
-            <ActionForm action={addToCart} submit={outOfStock ? "" : "Adicionar ao carrinho"} className="mt-6 space-y-3" testId="add-to-cart">
+            <ActionForm action={addToCart} submit={outOfStock ? "" : "Adicionar ao carrinho"} className="mt-6 space-y-4" buttonClass="btn-hub h-12 w-full text-base" testId="add-to-cart">
               <input type="hidden" name="product_id" value={String(p.id)} />
               {p.variations.map((v) => {
                 const stockMatters = !p.variations.some((x) => x.use_different_price) || !!v.use_different_price;
@@ -111,12 +108,13 @@ export async function ProductPage({ productId }: { productId: bigint }) {
               );
               })}
               {outOfStock ? <p className="font-semibold text-red-600">Esgotado</p> : (
-                <div><label className="label">Quantidade</label><input name="product_quantity" type="number" min={1} max={p.stock ?? undefined} defaultValue={1} className="input w-32" /></div>
+                <div><label className="label">Quantidade</label><input name="product_quantity" type="number" min={1} max={p.stock ?? undefined} defaultValue={1} className="input h-11 w-28 text-center" /></div>
               )}
             </ActionForm>
           )}
           <div className="mt-4 flex flex-wrap gap-3 text-sm">
-            <form action={toggleWishlist}><input type="hidden" name="product_id" value={String(p.id)} /><input type="hidden" name="back" value={back} /><button className="btn-gray">{inWish ? "♥ Na lista de desejos" : "♡ Adicionar à lista de desejos"}</button></form>
+            <form action={toggleWishlist}><input type="hidden" name="product_id" value={String(p.id)} /><input type="hidden" name="back" value={back} /><button className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 transition ${inWish ? "border-accent text-accent" : "border-line hover:border-ink"}`}><HeartIcon className="h-4 w-4" />{inWish ? "Na lista de desejos" : "Adicionar à lista de desejos"}</button></form>
+            <ShareLinks title={d?.title ?? ""} path={back} />
           </div>
           <ul className="mt-6 space-y-1 text-sm text-gray-600">
             {p.product_type !== "digital" && <li>Estoque: {p.variations.length ? "conforme a opção" : p.stock}</li>}
@@ -127,13 +125,13 @@ export async function ProductPage({ productId }: { productId: bigint }) {
         </div>
       </div>
 
-      <section className="mt-10 grid gap-8 md:grid-cols-3">
+      <section className="mt-14 grid gap-10 md:grid-cols-3">
         <div className="md:col-span-2">
-          <h2 className="mb-3 border-b pb-2 text-lg font-bold">Descrição</h2>
+          <h2 className="mb-4 border-b border-line pb-3 font-display text-lg font-semibold text-ink">Descrição</h2>
           <div className="prose-content text-sm" dangerouslySetInnerHTML={{ __html: d?.description ?? "" }} />
           {fields.length > 0 && (
             <>
-              <h2 className="mb-3 mt-8 border-b pb-2 text-lg font-bold">Informações adicionais</h2>
+              <h2 className="mb-4 mt-10 border-b border-line pb-3 font-display text-lg font-semibold text-ink">Informações adicionais</h2>
               <table className="table">
                 <tbody>
                   {fields.map((f) => {
@@ -147,7 +145,7 @@ export async function ProductPage({ productId }: { productId: bigint }) {
           )}
           {p.tags.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{p.tags.map((t) => <Link key={t.id} href={`/produtos?search=${encodeURIComponent(t.tag ?? "")}`} className="badge">{t.tag}</Link>)}</div>}
 
-          <h2 className="mb-3 mt-8 border-b pb-2 text-lg font-bold">Avaliações ({reviews.length})</h2>
+          <h2 className="mb-4 mt-10 border-b border-line pb-3 font-display text-lg font-semibold text-ink">Avaliações ({reviews.length})</h2>
           {reviews.map((r) => (
             <div key={r.id} className="border-b py-2 text-sm"><b>{reviewers.find((u) => u.id === r.user_id)?.username}</b> <span className="text-yellow-500">{"★".repeat(r.rating ?? 0)}</span> <span className="text-xs text-gray-400">{dateBR(r.created_at)}</span><p>{r.review}</p></div>
           ))}
@@ -157,7 +155,7 @@ export async function ProductPage({ productId }: { productId: bigint }) {
             <textarea name="review" className="input" rows={2} placeholder="Sua avaliação" />
           </ActionForm>
 
-          <h2 className="mb-3 mt-8 border-b pb-2 text-lg font-bold">Comentários ({comments.length})</h2>
+          <h2 className="mb-4 mt-10 border-b border-line pb-3 font-display text-lg font-semibold text-ink">Comentários ({comments.length})</h2>
           {comments.map((c) => <div key={c.id} className="border-b py-2 text-sm"><b>{c.name}</b> <span className="text-xs text-gray-400">{dateBR(c.created_at)}</span><p>{c.comment}</p></div>)}
           <ActionForm action={addComment} submit="Comentar" className="mt-3 space-y-2">
             <input type="hidden" name="product_id" value={String(p.id)} />
@@ -188,7 +186,19 @@ export async function ProductPage({ productId }: { productId: bigint }) {
           </details>
         </aside>
       </section>
-      {related.length > 0 && <section className="mt-10"><h2 className="mb-4 text-lg font-bold">Você também pode gostar</h2><ProductGrid products={related} /></section>}
+      {related.length > 0 && <section className="mt-14"><h2 className="mb-4 font-display text-xl font-semibold text-ink">Você também pode gostar</h2><ProductGrid products={related} /></section>}
+    </div>
+  );
+}
+
+function ShareLinks({ title, path }: { title: string; path: string }) {
+  const url = `${process.env.SITE_URL ?? ""}${path}`;
+  const t = encodeURIComponent(title), u = encodeURIComponent(url);
+  return (
+    <div className="flex items-center gap-2 text-gray-500">
+      <span>Compartilhar:</span>
+      <a href={`https://wa.me/?text=${t}%20${u}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="grid h-8 w-8 place-items-center rounded-full border border-line hover:border-emerald-500 hover:text-emerald-600"><WhatsappIcon className="h-4 w-4" /></a>
+      <a href={`https://www.facebook.com/sharer/sharer.php?u=${u}`} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid h-8 w-8 place-items-center rounded-full border border-line hover:border-blue-600 hover:text-blue-600"><FacebookIcon className="h-4 w-4" /></a>
     </div>
   );
 }

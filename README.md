@@ -32,6 +32,30 @@ O importador:
 
 O backup **nunca** deve ser colocado neste repositório.
 
+## Imagens
+
+No site atual as imagens ficam no disco do próprio servidor (`storage_settings` = `local`), na pasta `uploads/` do sistema antigo,
+e são servidas em `https://hairbrasilshop.com.br/uploads/...`. O banco guarda só o caminho:
+
+| Pasta | O que tem | Onde o banco aponta |
+|---|---|---|
+| `uploads/images/AAAAMM/` | fotos de produtos e variações (`img_`, `img_lg_`, `img_sm_`) | `images`, `images_variation` (sem o prefixo `uploads/images/`) |
+| `uploads/slider/` | slides da página inicial (desktop e celular) | `slider.image`, `slider.image_mobile` |
+| `uploads/blocks/` | banners da página inicial, marcas, bandeiras | `homepage_banners`, `brands`, `languages` |
+| `uploads/category/`, `uploads/blog/`, `uploads/logo/`, `uploads/profile/` | categorias, blog, logo/favicon, avatar e capa das lojas | `categories`, `blog_posts`, `blog_images`, `general_settings`, `users` |
+
+Para trazer as imagens para este projeto (depois de importar o backup):
+
+```bash
+npx tsx scripts/baixar-imagens.ts                     # baixa as ~2.900 imagens do site atual para public/uploads/
+npx tsx scripts/baixar-imagens.ts --listar            # só lista o que será baixado, por pasta
+npx tsx scripts/baixar-imagens.ts --pasta-local=/caminho/uploads   # ou copia de um zip/FTP da pasta uploads do servidor
+```
+
+Depois deixe `MEDIA_BASE_URL=""` no `.env`. Arquivos já baixados são pulados (pode rodar de novo) e o resultado de cada um fica em
+`public/uploads/_relatorio-imagens.csv`. A pasta `public/uploads/` não vai para o Git (o repositório é público).
+Sem baixar, `MEDIA_BASE_URL="https://hairbrasilshop.com.br"` usa as imagens direto do site atual enquanto ele estiver no ar.
+
 ## Asaas
 
 Configuração em Admin > Gateways de pagamento > asaas (ou nas variáveis `ASAAS_*` do `.env`).
