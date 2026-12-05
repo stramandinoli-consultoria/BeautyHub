@@ -32,6 +32,9 @@ export function mediaUrl(path: string | null | undefined, folder = "images") {
 /** Nome da marca exibido no site (o único ponto que muda em relação ao original). */
 export const SITE_NAME = process.env.SITE_NAME ?? "BeautyHub";
 
+/** Empresa que desenvolve e mantém o site (crédito no rodapé da loja e no painel). */
+export const DEV_CREDIT = { name: "strcore.consultoria", url: "https://strcore.com.br/" } as const;
+
 /** Troca o nome antigo por SITE_NAME em textos vindos do banco importado. */
 export function rebrand(text: string | null | undefined) {
   return (text ?? "").replace(/hair\s*brasil\s*shop|brasil\s*hair\s*shop/gi, SITE_NAME);
