@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireSeller } from "@/lib/auth";
 import { categoryTree } from "@/lib/catalog";
 import { ActionForm } from "@/components/ActionForm";
@@ -13,7 +14,11 @@ export default async function UploadEmMassa() {
   return (
     <div className="space-y-4">
       <div className="card space-y-2">
-        <h1 className="text-xl font-bold">Upload em massa</h1>
+        <h1 className="text-xl font-bold">Upload de produtos em massa</h1>
+        <nav className="flex gap-1 border-b border-gray-200 text-sm">
+          <span className="border-b-2 border-brand px-3 py-2 font-semibold text-brand">Adicionar e editar produtos (CSV)</span>
+          <Link href="/dashboard/produtos/imagens-em-massa" className="px-3 py-2 text-gray-600 hover:text-brand">Imagens em massa</Link>
+        </nav>
         <p className="text-sm text-gray-600">Cadastre ou atualize vários produtos de uma vez com uma planilha CSV (pode salvar do Excel como &quot;CSV separado por ponto e vírgula&quot;). Produtos com SKU já existente na sua loja são atualizados (preço, estoque, título).</p>
         <div className="flex gap-2">
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- download de arquivo */}

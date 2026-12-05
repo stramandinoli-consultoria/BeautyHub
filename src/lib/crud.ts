@@ -4,6 +4,8 @@ import { LANG_ID, serialize, unserialize } from "@/lib/php";
 import { brl, dateTimeBR, toCents } from "@/lib/format";
 import { primaryKey, SECRET_RE, tableColumns, type Column } from "@/lib/crud-meta";
 import { ADMIN_SCREENS, SELLER_SCREENS, type Screen } from "@/lib/screens";
+import { saveUpload } from "@/lib/upload";
+import { mediaUrl } from "@/lib/settings";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const delegate = (table: string) => (db as any)[table] as {
@@ -27,7 +29,15 @@ export function isLangValue(v: unknown) {
   return Array.isArray(arr) && arr.length > 0 && typeof arr[0] === "object" && arr[0] !== null && "lang_id" in (arr[0] as object);
 }
 
-export function langEntry(v: unknown): Record<string, unknown> {
+/** Mapa serializado idioma → texto (ex.: brands.name_data = a:1:{i:2;s:...}). */
+function langMap(v: unknown): Record<string, unknown> | null {
+  const x = unserialize(typeof v === "string" ? v : "");
+  return x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).every((k) => /^\d+$/.test(k)) && Object.values(x).every((y) => typeof y !== "object") ? (x as Record<string, unknown>) : null;
+}
+
+export function langEntry(v: unknown, key = "name"): Record<string, unknown> {
+  const map = langMap(v);
+  if (map) return { [key]: map[String(LANG_ID)] ?? Object.values(map)[0] ?? "" };
   const arr = unserialize(typeof v === "string" ? v : "") as Record<string, unknown>[] | null;
   if (!Array.isArray(arr)) return {};
   return arr.find((x) => Number(x.lang_id) === LANG_ID) ?? arr[0] ?? {};
@@ -105,13 +115,57 @@ export function display(s: Screen, col: string, v: any, c: Column | undefined, l
 }
 
 export function editableColumns(s: Screen, cols: Column[], pk: string | null) {
-  return cols.filter((c) => {
+  const list = cols.filter((c) => {
     if (c.name === pk && c.udt !== "varchar") return false;
     if (s.fields) return s.fields.includes(c.name);
     if (s.hide?.includes(c.name)) return false;
     if (s.area === "seller" && s.scope === c.name) return false;
     return !["created_at", "updated_at"].includes(c.name);
   });
+  // Mantém a ordem dos campos do formulário original quando definida.
+  return s.fields ? s.fields.map((f) => list.find((c) => c.name === f)).filter((c): c is Column => !!c) : list;
+}
+
+const isFile = (v: FormDataEntryValue | null): v is File => typeof v === "object" && v !== null && "arrayBuffer" in v;
+
+/** Grava a imagem enviada pelo botão "Selecione a imagem" (e a miniatura, quando a tela pede). */
+async function saveImageField(s: Screen, col: string, fd: FormData, data: Record<string, any>) {
+  const spec = s.images![col];
+  const f = fd.get(col);
+  if (isFile(f) && f.size > 0) {
+    const rel = await saveUpload(f, spec.folder, { imagesOnly: true, prefix: spec.prefix ?? spec.folder });
+    data[col] = rel;
+    if (spec.thumb) data[spec.thumb.col] = await makeThumb(rel, spec.thumb.width);
+  } else if (fd.get(`${col}__remover`) === "1") {
+    data[col] = "";
+    if (spec.thumb) data[spec.thumb.col] = "";
+  }
+}
+
+async function makeThumb(rel: string, width: number) {
+  try {
+    const [{ default: sharp }, path] = await Promise.all([import("sharp"), import("node:path")]);
+    const src = path.join(/* turbopackIgnore: true */ process.cwd(), "public", rel);
+    const out = rel.replace(/(\.[a-z]+)$/i, "_thumb.webp");
+    await sharp(src).resize({ width, withoutEnlargement: true }).webp({ quality: 80 }).toFile(path.join(/* turbopackIgnore: true */ process.cwd(), "public", out));
+    return out;
+  } catch (e) {
+    console.error("miniatura", e);
+    return rel;
+  }
+}
+
+/** Espaço publicitário: o banner enviado vira o código do anúncio, como no original. */
+async function saveAdBanners(fd: FormData, data: Record<string, any>) {
+  for (const dev of ["desktop", "mobile"] as const) {
+    const f = fd.get(`file_ad_code_${dev}`);
+    if (!isFile(f) || !f.size) continue;
+    const rel = await saveUpload(f, "blocks", { imagesOnly: true, prefix: "block" });
+    const url = String(fd.get(`url_ad_code_${dev}`) ?? "").trim();
+    const w = Number(fd.get(`${dev}_width`)) || "", h = Number(fd.get(`${dev}_height`)) || "";
+    const img = `<img src="${mediaUrl(rel)}" alt=""${w ? ` width="${w}"` : ""}${h ? ` height="${h}"` : ""}>`;
+    data[`ad_code_${dev}`] = /^https?:\/\//.test(url) ? `<a href="${url.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">${img}</a>` : img;
+  }
 }
 
 /** Converte o valor do formulário para o tipo da coluna. */
@@ -120,6 +174,11 @@ function parseValue(s: Screen, c: Column, fd: FormData, current: any): { skip?: 
   // Campo multilíngue (array serializado do PHP): edita a entrada em português.
   const keys = s.langKeys?.[name] ?? (isLangValue(current) ? Object.keys(langEntry(current)).filter((k) => k !== "lang_id") : null);
   if (keys && keys.length) {
+    const map = langMap(current) ?? (s.langMaps?.includes(name) && !current ? {} : null);
+    if (map) {
+      map[String(LANG_ID)] = String(fd.get(`${name}__${keys[0]}`) ?? "");
+      return { value: serialize(map) };
+    }
     const arr = (unserialize(typeof current === "string" ? current : "") as Record<string, unknown>[] | null) ?? [];
     let entry = arr.find((x) => Number(x.lang_id) === LANG_ID);
     if (!entry) { entry = { lang_id: LANG_ID }; arr.push(entry); }
@@ -163,9 +222,11 @@ export async function saveRow(s: Screen, id: string | null, fd: FormData, seller
   if ((id || s.single) && !current) throw new Error("Registro não encontrado.");
   const data: Record<string, any> = {};
   for (const c of editableColumns(s, cols, pk)) {
+    if (s.images?.[c.name]) { await saveImageField(s, c.name, fd, data); continue; }
     const r = parseValue(s, c, fd, current?.[c.name]);
     if (!r.skip) data[c.name] = r.value;
   }
+  if (s.adBanners) await saveAdBanners(fd, data);
   const d = delegate(s.table);
   if (current && pk) {
     if (byName.has("updated_at")) data.updated_at = new Date();

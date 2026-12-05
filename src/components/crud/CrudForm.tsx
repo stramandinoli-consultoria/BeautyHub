@@ -5,6 +5,10 @@ import { label, SECRET_RE, type Column } from "@/lib/crud-meta";
 import { centsToInput } from "@/lib/format";
 import { unserialize } from "@/lib/php";
 import { ActionForm } from "@/components/ActionForm";
+import { ImageField } from "@/components/ImageField";
+import { RichText } from "@/components/RichText";
+import { mediaUrl } from "@/lib/settings";
+import type { Screen } from "@/lib/screens";
 import { saveCrud } from "@/app/actions/crud";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -14,8 +18,13 @@ function toInputDate(v: any) {
   return d.toISOString().slice(0, 16);
 }
 
-function Field({ c, value, money, langKeys }: { c: Column; value: any; money: boolean; langKeys?: string[] }) {
+function Field({ c, value, money, langKeys, s }: { c: Column; value: any; money: boolean; langKeys?: string[]; s: Screen }) {
   const name = c.name;
+  const img = s.images?.[name];
+  if (img) return <ImageField name={name} src={mediaUrl(typeof value === "string" ? value : null, img.folder)} size={img.size} />;
+  if (s.colors?.includes(name)) return <input name={name} type="color" defaultValue={typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "#ffffff"} className="h-10 w-full cursor-pointer rounded border border-gray-300 p-1" />;
+  if (s.selects?.[name]) return <select name={name} defaultValue={value ?? ""} className="select">{s.selects[name].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+  if (s.rich?.includes(name)) return <RichText name={name} defaultValue={typeof value === "string" ? value : ""} minHeight={320} />;
   const keys = langKeys ?? (isLangValue(value) ? Object.keys(langEntry(value)).filter((k) => k !== "lang_id") : null);
   if (keys?.length) {
     const e = langEntry(value);
@@ -64,9 +73,17 @@ export async function CrudForm({ area, screenKey, id, sellerId }: { area: "admin
       ) : (
         <ActionForm action={saveCrud.bind(null, area, screenKey, s.single ? null : id)} className="grid gap-4 md:grid-cols-2" testId="crud-form">
           {fields.map((c) => (
-            <div key={c.name} className={c.type === "text" || c.type === "boolean" ? "md:col-span-2" : ""}>
-              <label className="label">{label(c.name)} <span className="font-mono text-xs text-gray-400">{c.name}</span></label>
-              <Field c={c} value={row?.[c.name] ?? s.defaults?.[c.name]} money={!!s.money?.includes(c.name)} langKeys={s.langKeys?.[c.name]} />
+            <div key={c.name} className={c.type === "text" || c.type === "boolean" || s.images?.[c.name] || s.rich?.includes(c.name) ? "md:col-span-2" : ""}>
+              <label className="label">{s.labels?.[c.name] ?? label(c.name)} <span className="font-mono text-xs text-gray-400">{c.name}</span></label>
+              <Field c={c} value={row?.[c.name] ?? s.defaults?.[c.name]} money={!!s.money?.includes(c.name)} langKeys={s.langKeys?.[c.name]} s={s} />
+            </div>
+          ))}
+          {s.adBanners && (["desktop", "mobile"] as const).map((dev) => (
+            <div key={dev} className="space-y-2 rounded-lg border border-dashed border-gray-300 p-3 md:col-span-2">
+              <p className="text-sm font-semibold">Envie seu banner ({dev === "desktop" ? "computador" : "celular"}) — se não tiver um código de anúncio</p>
+              <input name={`url_ad_code_${dev}`} placeholder="URL de destino (https://...)" className="input" />
+              <ImageField name={`file_ad_code_${dev}`} removable={false} />
+              <p className="text-xs text-gray-500">Ao enviar uma imagem, o código do anúncio é gerado automaticamente.</p>
             </div>
           ))}
         </ActionForm>

@@ -91,7 +91,7 @@ def main():
                     check(page, first.get_attribute("href"))
         check(page, "/admin/t/gateways", "11-admin-gateways")
         check(page, "/admin/produtos?lista=pendentes", "12-admin-produtos")
-        check(page, "/admin/t/config-gerais", "13-admin-config")
+        check(page, "/admin/config/preferencias-home", "13-admin-config")
         pid_admin = sql("select id from products where not is_deleted order by id limit 1")
         check(page, f"/admin/produtos/{pid_admin}")
         check(page, "/admin/categorias/novo")
