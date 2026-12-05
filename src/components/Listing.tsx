@@ -57,34 +57,39 @@ export async function Listing({ title, base, sp, where = {}, category, descripti
     return s ? `${base}?${s}` : base;
   };
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      <nav className="mb-2 text-xs text-gray-500"><Link href="/">Início</Link>{category && <> / {category.name}</>}</nav>
-      <h1 className="text-2xl font-bold">{title}</h1>
-      {description && <div className="prose-content mt-2 text-sm text-gray-600" dangerouslySetInnerHTML={{ __html: description }} />}
-      <div className="mt-6 flex flex-col gap-6 md:flex-row">
-        <aside className="w-full shrink-0 space-y-6 text-sm md:w-60">
+    <div className="container-hub py-6">
+      <nav className="mb-3 flex items-center gap-1.5 text-xs text-gray-500"><Link href="/" className="hover:text-brand">Home</Link>{category && <><span>/</span><span className="text-ink">{category.name}</span></>}</nav>
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-ink md:text-3xl">{title}</h1>
+          {description && <div className="prose-content mt-2 max-w-3xl text-sm text-gray-600" dangerouslySetInnerHTML={{ __html: description }} />}
+        </div>
+        <span className="text-sm text-gray-500">{total} produto(s)</span>
+      </div>
+      <div className="mt-6 flex flex-col gap-8 md:flex-row">
+        <aside className="w-full shrink-0 space-y-6 text-sm md:sticky md:top-4 md:w-64 md:self-start">
           {subcats.length > 0 && (
             <div>
-              <h3 className="mb-2 font-semibold">Categorias</h3>
-              <ul className="space-y-1">{subcats.map((c) => <li key={c.id}><Link href={`${category ? base : ""}/${c.slug}`} className="hover:text-brand">{c.name}</Link></li>)}</ul>
+              <h3 className="mb-3 font-display text-sm font-semibold uppercase tracking-wide text-ink">Categorias</h3>
+              <ul className="space-y-0.5">{subcats.map((c) => <li key={c.id}><Link href={`${category ? base : ""}/${c.slug}`} className="block rounded-lg px-2 py-1.5 text-gray-700 hover:bg-soft hover:text-brand">{c.name}</Link></li>)}</ul>
             </div>
           )}
-          <form action={base} className="space-y-4">
+          <form action={base} className="space-y-5 rounded-xl border border-line p-4">
             {search && <input type="hidden" name="search" value={search} />}
             <input type="hidden" name="sort" value={sortKey} />
             <div>
-              <h3 className="mb-2 font-semibold">Preço (R$)</h3>
+              <h3 className="mb-2 font-display text-sm font-semibold uppercase tracking-wide text-ink">Preço (R$)</h3>
               <div className="flex gap-2"><input name="p_min" defaultValue={str(sp.p_min)} placeholder="Mín" className="input" /><input name="p_max" defaultValue={str(sp.p_max)} placeholder="Máx" className="input" /></div>
             </div>
             {brands.length > 0 && cfg.product.brand_status && (
               <div>
-                <h3 className="mb-2 font-semibold">Marca</h3>
+                <h3 className="mb-2 font-display text-sm font-semibold uppercase tracking-wide text-ink">Marca</h3>
                 <select name="marca" defaultValue={str(sp.marca)} className="select"><option value="">Todas</option>{brands.map((b) => <option key={b.id} value={b.id}>{brandName(b)}</option>)}</select>
               </div>
             )}
             {filterFields.map((f) => (
               <div key={f.id}>
-                <h3 className="mb-2 font-semibold">{pickLang(f.name_array, "name")}</h3>
+                <h3 className="mb-2 font-display text-sm font-semibold uppercase tracking-wide text-ink">{pickLang(f.name_array, "name")}</h3>
                 <select name={f.product_filter_key ?? `f${f.id}`} defaultValue={str(sp[f.product_filter_key ?? `f${f.id}`])} className="select">
                   <option value="">Todos</option>
                   {f.options.map((o) => <option key={o.id} value={o.id}>{pickLang(o.name_data, "name") || o.option_key}</option>)}
@@ -95,11 +100,9 @@ export async function Listing({ title, base, sp, where = {}, category, descripti
           </form>
         </aside>
         <div className="flex-1">
-          <div className="mb-4 flex items-center justify-between text-sm">
-            <span className="text-gray-500">{total} produto(s)</span>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(SORTS).map(([k, s]) => <Link key={k} href={keep({ sort: k })} className={k === sortKey ? "font-semibold text-brand" : "text-gray-600"}>{s.label}</Link>)}
-            </div>
+          <div className="mb-5 flex flex-wrap items-center gap-2 text-sm">
+            <span className="mr-1 text-gray-500">Ordenar por</span>
+            {Object.entries(SORTS).map(([k, s]) => <Link key={k} href={keep({ sort: k })} className={`rounded-full border px-3 py-1 transition ${k === sortKey ? "border-ink bg-ink text-white" : "border-line text-gray-600 hover:border-ink hover:text-ink"}`}>{s.label}</Link>)}
           </div>
           <ProductGrid products={items} cols={4} />
           <Pagination page={page} pages={Math.ceil(total / perPage)} params={sp} base={base} />

@@ -2,119 +2,150 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { LANG_ID } from "@/lib/php";
 import { brandName, cards, categoryTree, descendantIds } from "@/lib/catalog";
+import { dateBR } from "@/lib/format";
 import { mediaUrl } from "@/lib/settings";
-import { ProductGrid } from "@/components/ProductCard";
+import { ProductCard, ProductGrid } from "@/components/ProductCard";
+import { HeroSlider } from "@/components/HeroSlider";
+import { Carousel } from "@/components/Carousel";
 
 export const dynamic = "force-dynamic";
 
-async function Banners({ location }: { location: string }) {
-  const banners = await db.homepage_banners.findMany({ where: { banner_location: location, lang_id: LANG_ID }, orderBy: { banner_order: "asc" } });
-  if (!banners.length) return null;
-  return (
-    <div className="my-6 flex flex-wrap gap-4">
-      {banners.map((b) => (
-        <a key={b.id} href={b.banner_url ?? "#"} style={{ width: `calc(${b.banner_width ?? 100}% - 1rem)` }} className="block grow overflow-hidden rounded-lg">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={mediaUrl(b.banner_image_path) ?? ""} alt="" className="w-full" />
-        </a>
-      ))}
-    </div>
-  );
-}
+type Banner = Awaited<ReturnType<typeof db.homepage_banners.findMany>>[number];
 
-function Section({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
+/** Banners do admin (Personalize > Banners da página inicial), na posição escolhida; "slider" vira faixa com setas. */
+function Banners({ list, title }: { list: Banner[]; title?: string }) {
+  if (!list.length) return null;
+  const img = (b: Banner) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={mediaUrl(b.banner_image_path) ?? ""} alt="" loading="lazy" className="block h-auto w-full" />
+  );
+  const link = (b: Banner, child: React.ReactNode) => {
+    const href = b.banner_url && !/^https?:\/\/#?$/.test(b.banner_url) ? b.banner_url : undefined;
+    return <a href={href} className="block overflow-hidden rounded-2xl transition duration-300 hover:-translate-y-0.5 hover:shadow-card">{child}</a>;
+  };
+  if (list.some((b) => b.banner_is_slider) && list.length > 1) {
+    return (
+      <Carousel title={title} itemClass="w-[85%] sm:w-[48%] lg:w-[calc(33.333%-11px)]">
+        {list.map((b) => <div key={b.id}>{link(b, img(b))}</div>)}
+      </Carousel>
+    );
+  }
   return (
     <section className="mt-10">
-      <div className="mb-4 flex items-end justify-between border-b border-gray-200 pb-2">
-        <h2 className="text-xl font-bold">{title}</h2>
-        {href && <Link href={href} className="text-sm text-brand hover:underline">Ver todos ›</Link>}
+      {title && <h2 className="mb-4 font-display text-xl font-semibold text-ink md:text-[22px]">{title}</h2>}
+      <div className="flex flex-wrap gap-4">
+        {list.map((b) => {
+          const w = Math.min(100, Math.max(25, b.banner_width ?? 100));
+          return <div key={b.id} className="w-full" style={{ flex: `1 1 calc(${w}% - 1rem)`, maxWidth: w < 100 ? `calc(${w}% - 0.5rem)` : "100%", minWidth: w < 100 ? "260px" : undefined }}>{link(b, img(b))}</div>;
+        })}
       </div>
-      {children}
     </section>
   );
 }
 
+function SectionTitle({ title, href }: { title: string; href?: string }) {
+  return (
+    <div className="mb-4 flex items-center justify-between">
+      <h2 className="font-display text-xl font-semibold text-ink md:text-[22px]">{title}</h2>
+      {href && <Link href={href} className="text-sm font-semibold text-brand hover:text-accent">Ver tudo</Link>}
+    </div>
+  );
+}
+
 export default async function Home() {
-  const [slides, tree, special, promoted, latest, brands, posts] = await Promise.all([
+  const [slides, banners, tree, special, promoted, latest, brands, posts] = await Promise.all([
     db.slider.findMany({ where: { lang_id: LANG_ID }, orderBy: { item_order: "asc" } }),
+    db.homepage_banners.findMany({ where: { lang_id: LANG_ID }, orderBy: { banner_order: "asc" } }),
     categoryTree(),
-    cards({ where: { is_special_offer: true }, orderBy: { special_offer_date: "desc" }, take: 10 }),
+    cards({ where: { is_special_offer: true }, orderBy: { special_offer_date: "desc" }, take: 15 }),
     cards({ where: { is_promoted: true }, orderBy: { promote_start_date: "desc" }, take: 10 }),
     cards({ take: 15 }),
-    db.brands.findMany({ where: { show_on_slider: true }, take: 20 }),
-    db.blog_posts.findMany({ where: { lang_id: LANG_ID }, orderBy: { created_at: "desc" }, take: 3 }),
+    db.brands.findMany({ where: { show_on_slider: true }, take: 30 }),
+    db.blog_posts.findMany({ where: { lang_id: LANG_ID }, orderBy: { created_at: "desc" }, take: 6 }),
   ]);
+  const at = (loc: string) => banners.filter((b) => b.banner_location === loc);
   const featured = [...tree.byId.values()].filter((c) => c.raw.is_featured).sort((a, b) => (a.raw.featured_order ?? 0) - (b.raw.featured_order ?? 0));
   const indexCats = [...tree.byId.values()].filter((c) => c.raw.show_products_on_index).sort((a, b) => (a.raw.homepage_order ?? 0) - (b.raw.homepage_order ?? 0));
-  const catProducts = await Promise.all(
-    indexCats.map((c) => cards({ where: { category_id: { in: c.raw.show_subcategory_products ? descendantIds(c) : [c.id] } }, take: 10 })),
-  );
+  const catProducts = await Promise.all(indexCats.map((c) => cards({ where: { category_id: { in: c.raw.show_subcategory_products ? descendantIds(c) : [c.id] } }, take: 10 })));
+  const blogCats = await db.blog_categories.findMany({ where: { id: { in: posts.map((p) => p.category_id ?? 0) } } });
+
   return (
-    <div className="mx-auto max-w-7xl px-4">
-      {slides.length > 0 && (
-        <div className="mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto rounded-lg" data-testid="slider">
-          {slides.map((s) => (
-            <a key={s.id} href={s.link ?? "#"} className="relative w-full shrink-0 snap-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl(s.image) ?? ""} alt={s.title ?? ""} className="w-full rounded-lg" />
-              {s.title && <div className="absolute bottom-6 left-6 rounded bg-black/40 p-3 text-white" style={{ color: s.text_color ?? undefined }}><div className="text-2xl font-bold">{s.title}</div><div>{s.description}</div></div>}
-            </a>
-          ))}
-        </div>
-      )}
-      <Banners location="featured_categories" />
-      {featured.length > 0 && (
-        <Section title="Categorias em destaque">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+    <>
+      <HeroSlider slides={slides.filter((s) => s.image).map((s) => ({ id: s.id, image: mediaUrl(s.image)!, mobile: mediaUrl(s.image_mobile), link: s.link && s.link !== "#" ? s.link : null, title: s.title, description: s.description, button: s.button_text, color: s.text_color }))} />
+      <div className="container-hub pb-6">
+        <Banners list={at("featured_categories")} />
+        {featured.length > 0 && (
+          <Carousel title="Categorias em destaque" itemClass="w-[30%] sm:w-[22%] lg:w-[calc(12.5%-14px)]">
             {featured.map((c) => (
-              <Link key={c.id} href={`/${c.slug}`} className="rounded-lg border border-gray-200 p-3 text-center hover:shadow">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {c.image && <img src={c.image} alt={c.name} className="mx-auto mb-2 aspect-square w-full rounded object-cover" />}
-                <span className="text-sm font-medium">{c.name}</span>
+              <Link key={c.id} href={`/${c.slug}`} className="group block text-center">
+                <span className="mx-auto block aspect-square w-full overflow-hidden rounded-full bg-hub p-0.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {c.image ? <img src={c.image} alt={c.name} className="h-full w-full rounded-full bg-white object-cover transition group-hover:scale-105" /> : <span className="grid h-full w-full place-items-center rounded-full bg-white font-display text-xl text-brand">{c.name.slice(0, 2)}</span>}
+                </span>
+                <span className="mt-2 block text-sm font-medium text-ink group-hover:text-brand">{c.name}</span>
               </Link>
             ))}
+          </Carousel>
+        )}
+
+        {special.length > 0 && (
+          <Carousel title="Produtos em Promoção" href="/produtos?ofertas=1" testId="promo">
+            {special.map((p) => <ProductCard key={p.id} p={p} />)}
+          </Carousel>
+        )}
+        <Banners list={at("special_offers")} />
+
+        {promoted.length > 0 && (
+          <section className="mt-12"><SectionTitle title="Produtos em Destaque" href="/produtos?destaque=1" /><ProductGrid products={promoted} /></section>
+        )}
+        <Banners list={at("featured_products")} />
+
+        <section className="mt-12"><SectionTitle title="Novidades e Lançamentos" href="/produtos" /><ProductGrid products={latest} /></section>
+        <Banners list={at("new_arrivals")} />
+
+        {indexCats.map((c, i) => (
+          <div key={c.id}>
+            {catProducts[i].length > 0 && <section className="mt-12"><SectionTitle title={c.name} href={`/${c.slug}`} /><ProductGrid products={catProducts[i]} /></section>}
+            <Banners list={at(`categories_${c.id}`)} />
           </div>
-        </Section>
-      )}
-      <Banners location="special_offers" />
-      {special.length > 0 && <Section title="Ofertas especiais" href="/produtos?ofertas=1"><ProductGrid products={special} /></Section>}
-      <Banners location="featured_products" />
-      {promoted.length > 0 && <Section title="Produtos em destaque" href="/produtos?destaque=1"><ProductGrid products={promoted} /></Section>}
-      <Section title="Novidades" href="/produtos"><ProductGrid products={latest} /></Section>
-      {indexCats.map((c, i) => (
-        <div key={c.id}>
-          <Banners location={`categories_${c.id}`} />
-          <Section title={c.name} href={`/${c.slug}`}><ProductGrid products={catProducts[i]} /></Section>
-        </div>
-      ))}
-      <Banners location="professional" />
-      {brands.length > 0 && (
-        <Section title="Marcas" href="/marcas">
-          <div className="flex flex-wrap items-center gap-6">
+        ))}
+
+        {brands.length > 0 && (
+          <Carousel title="Marcas Parceiras" href="/marcas" itemClass="w-[40%] sm:w-[22%] lg:w-[calc(14.285%-14px)]">
             {brands.map((b) => (
-              <Link key={b.id} href={`/produtos?marca=${b.id}`} title={brandName(b)}>
+              <Link key={b.id} href={`/produtos?marca=${b.id}`} title={brandName(b)} className="grid aspect-[3/2] place-items-center rounded-xl border border-line bg-white p-4 grayscale transition hover:border-brand/40 hover:grayscale-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {b.image_path ? <img src={mediaUrl(b.image_path) ?? ""} alt={brandName(b)} className="h-14" /> : brandName(b)}
+                {b.image_path ? <img src={mediaUrl(b.image_path) ?? ""} alt={brandName(b)} className="max-h-full max-w-full object-contain" /> : <span className="font-display font-semibold">{brandName(b)}</span>}
               </Link>
             ))}
-          </div>
-        </Section>
-      )}
-      <Banners location="testimonials" />
-      {posts.length > 0 && (
-        <Section title="Blog" href="/blog">
-          <div className="grid gap-4 md:grid-cols-3">
-            {posts.map((p) => (
-              <Link key={p.id} href={`/blog/${p.slug}`} className="card hover:shadow">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.image_small && <img src={mediaUrl(p.image_small) ?? ""} alt="" className="mb-3 aspect-video w-full rounded object-cover" />}
-                <h3 className="font-semibold">{p.title}</h3>
-                <p className="mt-1 line-clamp-3 text-sm text-gray-600">{p.summary}</p>
-              </Link>
-            ))}
-          </div>
-        </Section>
-      )}
-    </div>
+          </Carousel>
+        )}
+
+        {posts.length > 0 && (
+          <Carousel title="Fique por dentro de tudo que rola em nosso blog" href="/blog" itemClass="w-[85%] sm:w-[48%] lg:w-[calc(33.333%-11px)]">
+            {posts.map((p) => {
+              const cat = blogCats.find((c) => c.id === p.category_id);
+              return (
+                <Link key={p.id} href={`/blog/${p.slug}`} className="group block h-full overflow-hidden rounded-2xl border border-line bg-white transition hover:shadow-card">
+                  <span className="block aspect-[16/9] overflow-hidden bg-soft">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {p.image_small && <img src={mediaUrl(p.image_small) ?? ""} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
+                  </span>
+                  <span className="block p-4">
+                    {cat && <span className="mb-2 inline-block rounded-full bg-brand-light px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand">{cat.name}</span>}
+                    <span className="line-clamp-2 block font-display font-semibold text-ink group-hover:text-brand">{p.title}</span>
+                    <span className="mt-1 line-clamp-2 block text-sm text-gray-600">{p.summary}</span>
+                    <span className="mt-3 block text-xs text-gray-400">{dateBR(p.created_at)}</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </Carousel>
+        )}
+
+        <Banners list={at("professional")} title="Profissionais em Destaque" />
+        <Banners list={at("testimonials")} title="Confira o que dizem sobre nós!" />
+      </div>
+    </>
   );
 }
