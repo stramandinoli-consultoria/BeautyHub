@@ -2,6 +2,7 @@ import Link from "next/link";
 import { actionApplies, display, getScreen, listRows, lookups } from "@/lib/crud";
 import { label } from "@/lib/crud-meta";
 import { Pagination, pageOf } from "@/components/Pagination";
+import { MenuPop } from "@/components/MenuPop";
 import { actionCrud, deleteCrud } from "@/app/actions/crud";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -20,7 +21,7 @@ export async function CrudList({ area, screenKey, sp, sellerId }: { area: "admin
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">{s.title} <span className="text-sm font-normal text-gray-500">({total})</span></h1>
         <div className="flex gap-2">
-          {s.search && <form><input name="q" defaultValue={q} placeholder="Buscar" className="input" />{tab !== undefined && <input type="hidden" name="tab" value={tab} />}</form>}
+          {s.search && <form className="panel-filters"><input name="q" defaultValue={q} placeholder="Buscar..." className="input" />{tab !== undefined && <input type="hidden" name="tab" value={tab} />}</form>}
           {!s.readonly && !s.noCreate && <Link href={`${base}/novo`} className="btn">+ Adicionar</Link>}
         </div>
       </div>
@@ -45,20 +46,41 @@ export async function CrudList({ area, screenKey, sp, sellerId }: { area: "admin
                     // eslint-disable-next-line @next/next/no-img-element
                     return <td key={c}>{isImg ? <img src={`${process.env.MEDIA_BASE_URL ?? ""}/${r[c]}`} alt="" className="h-10 max-w-24 object-contain" /> : v}</td>;
                   })}
-                  <td className="whitespace-nowrap text-right">
-                    <div className="flex justify-end gap-1">
-                      {s.view && <Link href={s.view.replace(/\{(\w+)\}/g, (_, k) => String(r[k] ?? ""))} target="_blank" className="btn-gray">Ver</Link>}
-                      {area === "admin" && s.actions?.map((a, ai) => actionApplies(a, r) && (
+                  <td className="cell-actions whitespace-nowrap text-right">
+                    {(() => {
+                      // Ações de fluxo (com condição "when", não perigosas) ficam à vista; o resto vai para o menu "⋯".
+                      const acts = area === "admin" ? (s.actions ?? []).map((a, ai) => ({ a, ai })).filter(({ a }) => actionApplies(a, r)) : [];
+                      const primary = acts.filter(({ a }) => a.when && !a.danger && /^(Aprovar|Marcar|Repassar)/.test(a.label));
+                      const rest = acts.filter((x) => !primary.includes(x));
+                      const viewHref = s.view?.replace(/\{(\w+)\}/g, (_, k) => String(r[k] ?? ""));
+                      const canDelete = editable && !s.noDelete;
+                      const actionForm = ({ a, ai }: (typeof acts)[number], cls: string) => (
                         <form key={a.label} action={actionCrud.bind(null, screenKey)}>
                           <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={ai} />
-                          <button className={a.danger ? "btn-danger" : "btn btn-sm"}>{a.label}</button>
+                          <button className={cls}>{a.label}</button>
                         </form>
-                      ))}
-                      {pk && <Link href={`${base}/${encodeURIComponent(id)}`} className="btn-gray">{editable ? "Editar" : "Detalhes"}</Link>}
-                      {editable && !s.noDelete && (
-                        <form action={deleteCrud.bind(null, area, screenKey)}><input type="hidden" name="id" value={id} /><button className="btn-gray text-red-600" title="Excluir">✕</button></form>
-                      )}
-                    </div>
+                      );
+                      return (
+                        <div className="flex items-center justify-end gap-1.5">
+                          {primary.map((x) => actionForm(x, "btn btn-sm"))}
+                          {pk && <Link href={`${base}/${encodeURIComponent(id)}`} className="btn-gray">{editable ? "Editar" : "Detalhes"}</Link>}
+                          {(viewHref || rest.length > 0 || canDelete) && (
+                            <MenuPop label="⋯" title="Mais ações" width={208}>
+                              <div className="py-1.5">
+                                {viewHref && <Link href={viewHref} target="_blank" className="menu-item">Ver no site ↗</Link>}
+                                {rest.map((x) => actionForm(x, `menu-item ${x.a.danger ? "text-red-600" : ""}`))}
+                                {canDelete && (
+                                  <>
+                                    {(viewHref || rest.length > 0) && <div className="my-1 border-t border-slate-100" />}
+                                    <form action={deleteCrud.bind(null, area, screenKey)}><input type="hidden" name="id" value={id} /><button className="menu-item text-red-600">Excluir</button></form>
+                                  </>
+                                )}
+                              </div>
+                            </MenuPop>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               );

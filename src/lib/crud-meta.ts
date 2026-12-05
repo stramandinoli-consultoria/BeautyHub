@@ -28,7 +28,7 @@ export const primaryKey = cache(async (table: string) => {
 /** Rótulos em português para os nomes de coluna mais comuns. */
 const LABELS: Record<string, string> = {
   id: "ID", user_id: "Usuário", seller_id: "Vendedor", buyer_id: "Comprador", product_id: "Produto", order_id: "Pedido", order_number: "Nº do pedido",
-  name: "Nome", title: "Título", slug: "Slug", description: "Descrição", keywords: "Palavras-chave", status: "Status", created_at: "Data", updated_at: "Atualizado",
+  name: "Nome", title: "Título", slug: "Slug", description: "Descrição", keywords: "Palavras-chave", status: "Status", created_at: "Data", updated_at: "Atualizado", last_seen: "Último acesso",
   email: "E-mail", username: "Usuário", first_name: "Nome", last_name: "Sobrenome", phone_number: "Telefone", amount: "Valor", currency: "Moeda",
   payment_method: "Forma de pagamento", payment_status: "Status do pagamento", payment_amount: "Valor pago", payment_id: "ID do pagamento", ip_address: "IP",
   coupon_code: "Código", discount_rate: "Desconto (%)", coupon_count: "Quantidade de cupons", minimum_order_amount: "Valor mínimo do pedido", expiry_date: "Validade",
